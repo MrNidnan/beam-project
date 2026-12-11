@@ -44,7 +44,11 @@ def _get_background_label_path(background_reference):
 class EditArtistBackgroundDialog(wx.Dialog):
     def __init__(self, moodsPanel, rowSelected, mode):
         xpos, ypos = moodsPanel.GetScreenPosition()
-        wx.Dialog.__init__(self, moodsPanel, title=mode, pos=(xpos + 50, ypos + 50), size=(520, 560))
+        # No fixed size: GTK controls are much taller than on Windows/macOS, so a
+        # hard-coded size squeezed the Background section to nothing on Linux.
+        # The dialog is fitted to its content in _fit_to_content().
+        wx.Dialog.__init__(self, moodsPanel, title=mode, pos=(xpos + 50, ypos + 50),
+                           style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
 
         self.moodsPanel = moodsPanel
         self.rowSelected = rowSelected
@@ -130,7 +134,9 @@ class EditArtistBackgroundDialog(wx.Dialog):
         image_panel = wx.Panel(panel)
         self.BackgroundBrowseButton = wx.Button(image_panel, label='Browse image...')
         self.BackgroundBrowseButton.Bind(wx.EVT_BUTTON, self.OnBrowseImage)
-        self.CurrentBackground = wx.StaticText(image_panel, wx.ID_ANY, "")
+        self.CurrentBackground = wx.StaticText(image_panel, wx.ID_ANY, "", style=wx.ST_ELLIPSIZE_MIDDLE | wx.ST_NO_AUTORESIZE)
+        # Long paths must not widen the dialog; the label ellipsizes instead.
+        self.CurrentBackground.SetMinSize((image_panel.FromDIP(120), -1))
         image_sizer = wx.BoxSizer(wx.HORIZONTAL)
         image_sizer.Add(self.BackgroundBrowseButton, flag=wx.RIGHT | wx.ALIGN_CENTER_VERTICAL, border=10)
         image_sizer.Add(self.CurrentBackground, proportion=1, flag=wx.ALIGN_CENTER_VERTICAL)
@@ -140,7 +146,8 @@ class EditArtistBackgroundDialog(wx.Dialog):
         slideshow_panel = wx.Panel(panel)
         self.ChooseFolderButton = wx.Button(slideshow_panel, label='Choose folder...')
         self.ChooseFolderButton.Bind(wx.EVT_BUTTON, self.OnChooseFolder)
-        self.currentFolderLabel = wx.StaticText(slideshow_panel, wx.ID_ANY, "")
+        self.currentFolderLabel = wx.StaticText(slideshow_panel, wx.ID_ANY, "", style=wx.ST_ELLIPSIZE_MIDDLE | wx.ST_NO_AUTORESIZE)
+        self.currentFolderLabel.SetMinSize((slideshow_panel.FromDIP(120), -1))
         self.BackgroundTimerBox = wx.ComboBox(slideshow_panel, choices=SLIDESHOW_INTERVAL_LABELS, style=wx.CB_READONLY)
         self.BackgroundTimerBox.Bind(wx.EVT_COMBOBOX, self.OnSlideshowChanged)
         self.RandomBackgroundBox = wx.CheckBox(slideshow_panel, label='Random order')
@@ -176,10 +183,32 @@ class EditArtistBackgroundDialog(wx.Dialog):
         sizer.Add(buttonSizer, flag=wx.ALIGN_RIGHT | wx.ALL, border=10)
         panel.SetSizer(sizer)
 
+        dialog_sizer = wx.BoxSizer(wx.VERTICAL)
+        dialog_sizer.Add(panel, proportion=1, flag=wx.EXPAND)
+        self.SetSizer(dialog_sizer)
+
         self._set_selected_background_type(self._resolve_initial_background_type())
         self.OnOpacityChanged(None)
         self.updateModeControls()
         self._update_background_controls_state()
+        self._fit_to_content()
+
+    def _fit_to_content(self):
+        # Grow the dialog so every control is visible (never shrink below what the
+        # user resized it to), and keep it within the current display.
+        self.panel.Layout()
+        best = self.GetSizer().ComputeFittingWindowSize(self) if self.GetSizer() else self.GetBestSize()
+        best_width = max(best.width, self.FromDIP(520))
+        best_height = best.height
+        display_index = wx.Display.GetFromWindow(self)
+        if display_index != wx.NOT_FOUND:
+            area = wx.Display(display_index).GetClientArea()
+            best_width = min(best_width, area.width)
+            best_height = min(best_height, area.height)
+        self.SetMinSize((best_width, best_height))
+        current = self.GetSize()
+        self.SetSize((max(current.width, best_width), max(current.height, best_height)))
+        self.Layout()
 
     #
     # BACKGROUND TYPE ("Single image" / "Image slideshow")
@@ -205,6 +234,8 @@ class EditArtistBackgroundDialog(wx.Dialog):
             option_panel.Show(type_index == selection)
         self._update_background_labels()
         self.panel.Layout()
+        if self.GetSizer() is not None:
+            self._fit_to_content()
         self.panel.Refresh()
 
     def OnBackgroundTypeChanged(self, event):

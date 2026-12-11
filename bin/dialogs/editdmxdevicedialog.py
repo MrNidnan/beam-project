@@ -96,6 +96,14 @@ class EditDMXdeviceDialog(wx.Dialog):
 
         self.SetSizer(self.vbox)
         self.Fit()
+        # Never open larger than the screen; the grid scrolls only if it must.
+        displayIndex = wx.Display.GetFromWindow(dmxcontrolsPanel)
+        if displayIndex != wx.NOT_FOUND:
+            area = wx.Display(displayIndex).GetClientArea()
+            size = self.GetSize()
+            if size.width > area.width or size.height > area.height:
+                self.paletteGrid.SetMinSize((-1, -1))
+                self.SetSize((min(size.width, area.width), min(size.height, area.height)))
         self.CentreOnParent()
 
     # Crates fields and sets values
@@ -133,6 +141,15 @@ class EditDMXdeviceDialog(wx.Dialog):
         for col in range(self.paletteMaxChannels):
             paletteGrid.SetColSize(col, max(channelWidth, paletteGrid.GetColSize(col)))
         paletteGrid.AutoSizeRows()
+        # wx.grid's best size is unreliable on GTK (it ignores label sizes and
+        # theme padding), so the dialog was fitted smaller than the grid and
+        # scrollbars appeared. Size the grid to its full content explicitly.
+        slack = paletteGrid.FromDIP(4) + wx.SystemSettings.GetMetric(wx.SYS_VSCROLL_X, paletteGrid)
+        gridWidth = paletteGrid.GetRowLabelSize() + sum(
+            paletteGrid.GetColSize(col) for col in range(paletteGrid.GetNumberCols()))
+        gridHeight = paletteGrid.GetColLabelSize() + sum(
+            paletteGrid.GetRowSize(row) for row in range(paletteGrid.GetNumberRows()))
+        paletteGrid.SetMinSize((gridWidth + slack, gridHeight + slack))
         paletteGrid.InvalidateBestSize()
         return paletteGrid
 
