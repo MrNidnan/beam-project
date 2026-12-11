@@ -26,17 +26,8 @@
 # This Python file uses the following encoding: utf-8
 
 import wx
-import os
 import logging
 import wx.grid as gridlib
-from sqlalchemy import false, true
-
-from bin.DMX import dmxmodule
-from bin.beamsettings import *
-from bin.beamsettings import BeamSettings
-from bin.dialogs.editlayoutitemdialog import EditLayoutItemDialog
-from copy import deepcopy
-
 
 #
 # Mood layout edit window
@@ -44,21 +35,14 @@ from copy import deepcopy
 
 class EditDMXdeviceDialog(wx.Dialog):
     def __init__(self, dmxcontrolsPanel, RowSelected, DevName, PaletteSize, mode, beamSettings):
-        xpos, ypos = dmxcontrolsPanel.GetScreenPosition()
-        #        wx.Dialog.__init__(self, moodsPanel, title=mode, pos=(xpos + 50, ypos + 50), style=wx.RESIZE_BORDER)
-        wx.Dialog.__init__(self, dmxcontrolsPanel, title=mode, pos=(xpos + 50, ypos + 50),
-        #                           size=moodsPanel.BeamSettings._moodSize, style=wx.RESIZE_BORDER)
-        #                   )
-        #size=(300,800),
-        # #        wx.Frame.__init__(self, moodsPanel, title=mode, pos=(xpos + 50, ypos + 50),
-        #                          size=self.moodsPanel.BeamSettings._moodSize,
-                                  style=wx.DEFAULT_FRAME_STYLE | wx.STAY_ON_TOP | wx.RESIZE_BORDER)
-        # self.beamSettings = beamSettings
+        super().__init__(dmxcontrolsPanel, title=mode,
+                         style=wx.DEFAULT_DIALOG_STYLE | wx.STAY_ON_TOP | wx.RESIZE_BORDER)
+        self.beamSettings = beamSettings
 
         # DMXdevicePanel
         self.dmxcontrolsPanel = dmxcontrolsPanel
 
-        self.InputError = false
+        self.invalidCells = set()
         self.RowSelected = RowSelected
         self.mode = mode
         self.DevName = DevName
@@ -79,53 +63,40 @@ class EditDMXdeviceDialog(wx.Dialog):
         self.EditDMXdevice["Name"] = self.DevName
         self.EditDMXdevice["PaletteSize"] = self.PaletteSize
 
-        # Build the panel
-        self.panel = wx.Panel(self)
         self.vbox = wx.BoxSizer(wx.VERTICAL)
         self.hbox = wx.BoxSizer(wx.HORIZONTAL)
-        self.hbox2 = wx.BoxSizer(wx.HORIZONTAL)
         font = wx.Font(12, wx.FONTFAMILY_DEFAULT, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_BOLD)
 
         # Save/Cancel-buttons
-        self.OkButton = wx.Button(self.panel, label="Save")
-        # if self.InputError == True:
-        #     self.OkButton.Disable()
-        # else:
-        #     self.OkButton.Enable()
-
-        self.button_cancel = wx.Button(self.panel, label="Cancel")
+        self.OkButton = wx.Button(self, label="Save")
+        self.button_cancel = wx.Button(self, id=wx.ID_CANCEL)
         self.OkButton.Bind(wx.EVT_BUTTON, self.OnOk)
         self.button_cancel.Bind(wx.EVT_BUTTON, self.onCancel)
         self.hbox.Add(self.OkButton, flag=wx.LEFT | wx.BOTTOM | wx.TOP , border=10)
         self.hbox.Add(self.button_cancel, flag=wx.LEFT | wx.BOTTOM | wx.TOP | wx.RIGHT, border=10)
 
         # Description Settings
-        PropertiesText = wx.StaticText(self.panel, -1, "Properties")
+        PropertiesText = wx.StaticText(self, -1, "Properties")
         PropertiesText.SetFont(font)
         self.vbox.Add(PropertiesText, flag=wx.LEFT | wx.TOP | wx.BOTTOM, border=10)
 
         # Add settings
 
-        DeviceNameLabel = wx.StaticText(self.panel, label="Name")
-        self.DeviceNameField = wx.TextCtrl(self.panel, value=self.EditDMXdevice['Name'], size=(200, -1))
+        DeviceNameLabel = wx.StaticText(self, label="Name")
+        self.DeviceNameField = wx.TextCtrl(self, value=self.EditDMXdevice['Name'], size=(200, -1))
         self.vbox.Add(DeviceNameLabel, flag=wx.ALL | wx.EXPAND, border=10 )
         self.vbox.Add(self.DeviceNameField, flag=wx.ALL | wx.EXPAND, border=10)
 
-        PaletteGridLabel = wx.StaticText(self.panel, label="Palette")
+        PaletteGridLabel = wx.StaticText(self, label="Palette")
         self.vbox.Add(PaletteGridLabel, flag=wx.ALL | wx.EXPAND, border=10 )
 
         self.paletteGrid = self.CreatePaletteGrid()
         self.vbox.Add(self.paletteGrid, 1, flag=wx.EXPAND | wx.ALL, border=10)
-        self.panel.SetSizer(self.vbox)
-
         self.vbox.Add(self.hbox, flag=wx.ALIGN_RIGHT)
 
-        self.panel.SetSizer(self.vbox)
-        self.vbox.Fit(self)
-
-        self.paletteGrid.InvalidateBestSize()
-        self.SetClientSize(self.paletteGrid.GetBestSize())
-        self.Center()
+        self.SetSizer(self.vbox)
+        self.Fit()
+        self.CentreOnParent()
 
     # Crates fields and sets values
     #
@@ -135,7 +106,7 @@ class EditDMXdeviceDialog(wx.Dialog):
 
         #elf.DeviceNameField = wx.TextCtrl(self.panel, value=self.EditDevice['Name'], size=(120, -1))
         #paletteGrid = wx.FlexGridSizer(15, 3, 5, 5)
-        paletteGrid = gridlib.Grid(self.panel)
+        paletteGrid = gridlib.Grid(self)
         paletteGrid.CreateGrid(len(self.paletteRowLabels), self.paletteMaxChannels,1)
         paletteGrid.SetDefaultCellAlignment(wx.ALIGN_RIGHT, wx.ALIGN_CENTRE)
 
@@ -150,40 +121,44 @@ class EditDMXdeviceDialog(wx.Dialog):
                 for i in range(self.paletteMaxChannels):
                     paletteGrid.SetCellValue(self.paletteRowLabels.index(x), i, "0")
         else:
-            device = dmxmodule.DMXdevice(self.EditDMXdevice["Name"])
-            # Palette = device.GetPalette()
-            for x in self.paletteRowLabels:
-                colourpattern = device.GetPattern(x)
-                for i in range(self.paletteMaxChannels):
-                    paletteGrid.SetCellValue(self.paletteRowLabels.index(x), i, str(colourpattern[i]))
+            palette = self.beamSettings.getDMXdeviceDict().getDMXdeviceDict(self.DevName)["Palette"]
+            for row, name in enumerate(self.paletteRowLabels):
+                for col in range(self.paletteMaxChannels):
+                    paletteGrid.SetCellValue(row, col, str(palette[name][col]))
 
         #paletteGrid.SetCellValue(0, 0, str(self.mode))
-        self.Bind(gridlib.EVT_GRID_CELL_CHANGED, self.OnCellChange)
+        paletteGrid.Bind(gridlib.EVT_GRID_CELL_CHANGED, self.OnCellChange)
         paletteGrid.AutoSizeColumns()
+        channelWidth = paletteGrid.GetTextExtent("255").width + paletteGrid.FromDIP(12)
+        for col in range(self.paletteMaxChannels):
+            paletteGrid.SetColSize(col, max(channelWidth, paletteGrid.GetColSize(col)))
         paletteGrid.AutoSizeRows()
+        paletteGrid.InvalidateBestSize()
         return paletteGrid
 
     def OnCellChange(self, evt):
-        print( "OnCellChange: (%d,%d) %s\n" % (evt.GetRow(), evt.GetCol(), evt.GetPosition()) )
+        cell = (evt.GetRow(), evt.GetCol())
         try:
-            value = int(self.paletteGrid.GetCellValue(evt.GetRow(), evt.GetCol()))
+            valid = 0 <= int(self.paletteGrid.GetCellValue(*cell)) <= 255
         except ValueError:
-            value = -1
-            self.InputError = true
-            self.OkButton.Disable()
+            valid = False
 
-        if value < 0 or 255 < value:
-            self.moveto = evt.GetRow(), evt.GetCol()
-            self.paletteGrid.SetCellTextColour(evt.GetRow(), evt.GetCol(), "red")
-            self.InputError = true
-            self.OkButton.Disable()
+        if valid:
+            self.invalidCells.discard(cell)
+            colour = self.paletteGrid.GetDefaultCellTextColour()
         else:
-            self.paletteGrid.SetCellTextColour(evt.GetRow(), evt.GetCol(), str(self.ColorField))
-            self.OkButton.Enable()
+            self.invalidCells.add(cell)
+            colour = wx.RED
+        self.paletteGrid.SetCellTextColour(*cell, colour)
+        self.OkButton.Enable(not self.invalidCells)
     #
     # Save device
     #
     def OnOk(self, evt):
+        self.paletteGrid.DisableCellEditControl()
+        if self.invalidCells:
+            return
+
         # get settings
         newname = self.DeviceNameField.GetValue()
         # check if it won't overwrite existing device definitions
@@ -200,8 +175,8 @@ class EditDMXdeviceDialog(wx.Dialog):
             palette["Palette"][x] = colour
 
         logging.debug("... palette: " + x + " = " + str(palette))
-        logging.debug("... current dictionary: " + str(beamSettings.getDMXdeviceDict().getDictionary()))
-        beamSettings.getDMXdeviceDict().addDeviceToLibrary(newname, palette)
+        logging.debug("... current dictionary: " + str(self.beamSettings.getDMXdeviceDict().getDictionary()))
+        self.beamSettings.getDMXdeviceDict().addDeviceToLibrary(newname, palette)
         # logging.debug("... modified dictionary: " + str(beamSettings.getDMXdeviceDict().getDictionary()))
         # logging.debug("... modified dictionary: " + str(beamSettings.getDMXdeviceList()))
         self.EndModal(wx.ID_OK)
@@ -209,5 +184,5 @@ class EditDMXdeviceDialog(wx.Dialog):
         #self.Destroy()
 
     def onCancel(self, event):
-        self.Destroy()
+        self.EndModal(wx.ID_CANCEL)
 

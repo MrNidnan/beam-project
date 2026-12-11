@@ -535,61 +535,60 @@ class BeamSettings:
         self._markDirty()
 
     def getSelectedU1DMXdeviceName(self):
-        return self._beamConfigData.get('U1_DMXdevice', 'None')
+        return self._getAvailableDMXdeviceName('U1_DMXdevice')
 
     def setSelectedU1DMXdeviceName(self, deviceName):
         self._beamConfigData['U1_DMXdevice'] = deviceName
         self._markDirty()
 
     def getSelectedU2DMXdeviceName(self):
-        return self._beamConfigData.get('U2_DMXdevice', 'None')
+        return self._getAvailableDMXdeviceName('U2_DMXdevice')
 
     def setSelectedU2DMXdeviceName(self, deviceName):
         self._beamConfigData['U2_DMXdevice'] = deviceName
         self._markDirty()
 
+    def _getAvailableDMXdeviceName(self, key):
+        name = self._beamConfigData.get(key, 'None')
+        return name if name in self._dmxDefinitions.getDictionary() else 'None'
+
+    def _loadDMXuniverse(self, universeKey, legacyDeviceKey):
+        fixtureNames = self._beamConfigData.get(universeKey)
+        if not isinstance(fixtureNames, list):
+            fixtureNames = [self._beamConfigData.get(legacyDeviceKey, 'None')]
+            self._beamConfigData[universeKey] = fixtureNames
+            self._markDirty()
+
+        universe = Universe()
+        for fixtureName in fixtureNames:
+            universe.AddFixture(fixtureName, self._dmxDefinitions, allow_missing=True)
+        return universe
+
     def getDMXuniverse1(self):
-        uv1 = Universe()
-        try:
-            flist = self._beamConfigData['DMXuniverse1']
-            logging.debug("... DMXuniverse1: " + str(flist))
-            for f in flist:
-                uv1.AddFixture(f)
-        except:
-            f = self._beamConfigData['U1_DMXdevice']
-            logging.debug("... U1_DMXdevice: " + str(f))
-            uv1.AddFixture(f)
-            self.setDMXuniverse1(uv1)
-        return uv1
+        return self._loadDMXuniverse('DMXuniverse1', 'U1_DMXdevice')
 
     def setDMXuniverse1(self, u1):
         self._beamConfigData['DMXuniverse1'] = u1.FixtureNames()
         if len(u1.FixtureNames()) == 0 :
-            self.setSelectedU1DMXdeviceName('NONE')
+            self.setSelectedU1DMXdeviceName('None')
         else:
             self.setSelectedU1DMXdeviceName(u1.FixtureNames()[0])
         self._markDirty()
     def getDMXuniverse2(self):
-        uv2 = Universe()
-        try:
-            flist = self._beamConfigData['DMXuniverse2']
-            logging.debug("... DMXuniverse2: " + str(flist))
-            for f in flist:
-                uv2.AddFixture(f)
-        except:
-            f = self._beamConfigData['U2_DMXdevice']
-            logging.debug("... U2_DMXdevice: " + str(f))
-            uv2.AddFixture(f)
-            self.setDMXuniverse2(uv2)
-        return uv2
+        return self._loadDMXuniverse('DMXuniverse2', 'U2_DMXdevice')
 
     def setDMXuniverse2(self, u2):
         self._beamConfigData['DMXuniverse2'] = u2.FixtureNames()
         if len(u2.FixtureNames()) == 0:
-            self.setSelectedU2DMXdeviceName('NONE')
+            self.setSelectedU2DMXdeviceName('None')
         else:
             self.setSelectedU2DMXdeviceName(u2.FixtureNames()[0])
         self._markDirty()
+
+    def restoreDefaultDMXlibrary(self):
+        self._dmxDefinitions.restoreDefaultLibrary()
+        self._Universe1 = self.getDMXuniverse1()
+        self._Universe2 = self.getDMXuniverse2()
 
     def getBeamConfigFilePath(self):
         configfilepath = os.path.join(getBeamConfigPath(), self.getString("configfilename"))

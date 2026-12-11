@@ -88,18 +88,20 @@ class DMXlibrary:
 
 class DMXdevice:
 
-    def __init__(self, dmxfixture):
+    def __init__(self, dmxfixture, library=None, *, allow_missing=False):
+        if library is None:
+            dmxdevdefsfilename = os.path.join(getBeamResourcesPath(), 'json', 'dmxdevicedefs.json')
+            dmxdevcustfilename = os.path.join(getBeamConfigPath(), 'dmxdevicedefs.json')
+            library = DMXlibrary(dmxdevdefsfilename, dmxdevcustfilename)
 
-        dmxdevdefsfilename = os.path.join(getBeamResourcesPath(), 'json', 'dmxdevicedefs.json')
-        dmxdevcustfilename = os.path.join(getBeamConfigPath(), 'dmxdevicedefs.json')
-
-        self._dmxDefinitions = DMXlibrary(dmxdevdefsfilename, dmxdevcustfilename )
-        #self._dmxDefinitions = dmxdictionary
-
-        if '' == dmxfixture: dmxfixture = 'None'
-        self.palette = deepcopy(self._dmxDefinitions.getDMXdeviceDict(dmxfixture)['Palette'])
-        self.name = dmxfixture
+        self.name = 'None' if dmxfixture == '' else dmxfixture
         self.colour = 'None'
+        self.isMissing = self.name not in library.getDictionary()
+        if self.isMissing and allow_missing:
+            self.palette = {'None': []}
+            logging.warning("DMX output paused for a universe with missing fixture '%s'", self.name)
+        else:
+            self.palette = deepcopy(library.getDMXdeviceDict(self.name)['Palette'])
         logging.debug("... Palette: " + str(self.palette))
 
     def GetPalette (self):
@@ -125,9 +127,8 @@ class Universe:
     def __init__(self):
         self.fixturelist = [] # names of devices
 
-    def AddFixture (self, dmxfixture):
-        if '' == dmxfixture: dmxfixture = 'None'
-        self.fixturelist.append(DMXdevice(dmxfixture))
+    def AddFixture (self, dmxfixture, library=None, *, allow_missing=False):
+        self.fixturelist.append(DMXdevice(dmxfixture, library, allow_missing=allow_missing))
 
     def DelFixture (self, fixtureidx):
         if 0 < self.FixtureCount():
@@ -140,10 +141,11 @@ class Universe:
         addrlist = []
         currentaddr = 1
         for fixture in self.fixturelist:
-            addrlist.append(str(currentaddr))
-            currentaddr += fixture.GetFixtureAddressOffset()
-            #currentaddr += 1
-            logging.debug("... currentaddr: " + str(currentaddr))
+            if fixture.isMissing:
+                currentaddr = None
+            addrlist.append('?' if currentaddr is None else str(currentaddr))
+            if currentaddr is not None:
+                currentaddr += fixture.GetFixtureAddressOffset()
         return addrlist
 
     def FixtureNames (self):
@@ -176,7 +178,14 @@ class Universe:
             logging.debug("... new colour: ("+str(idx)+") " + str(fixture.colour))
 
 
+    def HasMissingFixtures(self):
+        return any(fixture.isMissing for fixture in self.fixturelist)
+
     def FixturePatterns (self):
+        # A missing fixture's channel count is unknown, so later addresses are unknown too.
+        if self.HasMissingFixtures():
+            return []
+
         pattern = []
         for fixture in self.fixturelist:
             pattern += fixture.GetPattern(fixture.colour)

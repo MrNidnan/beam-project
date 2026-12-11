@@ -205,10 +205,10 @@ class DMXcontrolsPanel(wx.Panel):
         ###########
         self.runU1Btn = wx.Button(self, label="Run Pattern")
         self.runU1Btn.Bind(wx.EVT_BUTTON, self.onU1Run)
-        if beamSettings.getSelectedU1DMXdeviceName() == 'None': device = self.runU1Btn.Disable()
+        self.runU1Btn.Enable(beamSettings.getSelectedU1DMXdeviceName() != 'None' and not u1.HasMissingFixtures())
         hbox1.Add(self.runU1Btn, flag=wx.ALL, border=10)
         self.runU2Btn = wx.Button(self, label="Run Pattern")
-        if beamSettings.getSelectedU2DMXdeviceName() == 'None': device = self.runU2Btn.Disable()
+        self.runU2Btn.Enable(beamSettings.getSelectedU2DMXdeviceName() != 'None' and not u2.HasMissingFixtures())
         self.runU2Btn.Bind(wx.EVT_BUTTON, self.onU2Run)
         hbox2.Add(self.runU2Btn, flag=wx.ALL, border=10)
 
@@ -223,7 +223,7 @@ class DMXcontrolsPanel(wx.Panel):
         u1 = beamSettings._Universe1
         u2 = beamSettings._Universe2
 
-        self.DMXdeviceSelectorDropdown.SetItems(beamSettings._U1DMXdeviceName)
+        self.DMXdeviceSelectorDropdown.SetItems(beamSettings.getDMXdeviceList())
         self.DMXdeviceSelectorDropdown.SetValue(beamSettings.getSelectedU1DMXdeviceName())
 
         self.U1DMXfixtureList.Clear()
@@ -243,7 +243,7 @@ class DMXcontrolsPanel(wx.Panel):
         self.U1DMXpatternSelectorDropdown.SetItems(dmxU1Device.GetPaletteList())
         self.U1DMXpatternSelectorDropdown.SetValue(self.U1CurrentColour)
         self.U1DMXpatternSelectorDropdown.Enable(beamSettings.getSelectedU1DMXdeviceName() != 'None')
-        self.runU1Btn.Enable(beamSettings.getSelectedU1DMXdeviceName() != 'None')
+        self.runU1Btn.Enable(beamSettings.getSelectedU1DMXdeviceName() != 'None' and not u1.HasMissingFixtures())
         self.delU1Btn.Enable(self.U1DMXfixtureList.GetCount() > 0)
 
         dmxU2Device = dmxmodule.DMXdevice(beamSettings.getSelectedU2DMXdeviceName())
@@ -251,7 +251,7 @@ class DMXcontrolsPanel(wx.Panel):
         self.U2DMXpatternSelectorDropdown.SetItems(dmxU2Device.GetPaletteList())
         self.U2DMXpatternSelectorDropdown.SetValue(self.U2CurrentColour)
         self.U2DMXpatternSelectorDropdown.Enable(beamSettings.getSelectedU2DMXdeviceName() != 'None')
-        self.runU2Btn.Enable(beamSettings.getSelectedU2DMXdeviceName() != 'None')
+        self.runU2Btn.Enable(beamSettings.getSelectedU2DMXdeviceName() != 'None' and not u2.HasMissingFixtures())
         self.delU2Btn.Enable(self.U2DMXfixtureList.GetCount() > 0)
 
     #       self.SetSizer(hbox)
@@ -301,39 +301,20 @@ class DMXcontrolsPanel(wx.Panel):
         beamSettings.setDMXuniverse2(u2)
 
     def onU1Del(self, event):
-        u1 = None
-        u1 = beamSettings._Universe1
-        newfixture = self.U1DMXfixtureList.GetSelection()
-        u1.DelFixture(newfixture)
-        logging.debug("... newfixture: " + str(newfixture))
-        logging.debug("... u1: " + str(u1.FixtureNames()))
-        self.U1DMXfixtureList.Clear()
-        self.U1DMXfixtureColourList.Clear()
-        u1n = u1.FixtureNames()
-        u1a = u1.FixtureAddresses()
-        u1c = u1.FixtureColours()
-        for index, value in enumerate(u1n):
-            self.U1DMXfixtureList.Append('(' + u1a[index] + ') ' + value)
-            self.U1DMXfixtureColourList.Append(u1c[index])
-        beamSettings.setDMXuniverse1(u1)
-        logging.debug("... u1 count: " + str(self.U1DMXfixtureList.GetCount()))
+        selection = self.U1DMXfixtureList.GetSelection()
+        if selection != wx.NOT_FOUND:
+            u1 = beamSettings._Universe1
+            u1.DelFixture(selection)
+            beamSettings.setDMXuniverse1(u1)
+            self.reloadFromSettings()
 
     def onU2Del(self, event):
-        u2 = None
-        u2 = beamSettings._Universe2
-        newfixture = self.U2DMXfixtureList.GetSelection()
-        u2.DelFixture(newfixture)
-        logging.debug("... newfixture: " + str(newfixture))
-        logging.debug("... u2: " + str(u2.FixtureNames()))
-        self.U2DMXfixtureList.Clear()
-        self.U2DMXfixtureColourList.Clear()
-        u2n = u2.FixtureNames()
-        u2a = u2.FixtureAddresses()
-        u2c = u2.FixtureColours()
-        for index, value in enumerate(u2n):
-            self.U2DMXfixtureList.Append('(' + u2a[index] + ') ' + value)
-            self.U2DMXfixtureColourList.Append(u2c[index])
-        beamSettings.setDMXuniverse2(u2)
+        selection = self.U2DMXfixtureList.GetSelection()
+        if selection != wx.NOT_FOUND:
+            u2 = beamSettings._Universe2
+            u2.DelFixture(selection)
+            beamSettings.setDMXuniverse2(u2)
+            self.reloadFromSettings()
 
     def OnSelectU1DMXpattern(self, event):
         fixtureindices = self.U1DMXfixtureColourList.GetSelections()
@@ -373,6 +354,9 @@ class DMXcontrolsPanel(wx.Panel):
 
     def onDvcEdit(self, event):
         RowSelected = self.DMXdeviceSelectorDropdown.GetSelection()
+        if RowSelected == wx.NOT_FOUND:
+            return
+
         devicelist = beamSettings.getDMXdeviceList()
         # DevName = beamSettings._U1DMXdeviceName[RowSelected]
         DevName = devicelist[RowSelected]
@@ -381,15 +365,14 @@ class DMXcontrolsPanel(wx.Panel):
         Device = dmxmodule.DMXdevice(DevName)
         PaletteSize = len(list(Device.GetPattern('None')))
 
-        if RowSelected > -1:
-            self.EditDMXdeviceButton = EditDMXdeviceDialog(self, RowSelected, DevName, PaletteSize, "Edit", beamSettings)
-            self.EditDMXdeviceButton.Show()
-            if self.EditDMXdeviceButton.ShowModal() == wx.ID_OK:
-                self.EditDMXdeviceButton.Destroy()
-                logging.debug("... modified dictionary: " + str(beamSettings.getDMXdeviceList()))
-                self.refreshDeviceList()
-            self.update_DvcDelete_state()
-            self.update_DvcRestore_state()
+        dialog = EditDMXdeviceDialog(self, RowSelected, DevName, PaletteSize, "Edit", beamSettings)
+        result = dialog.ShowModal()
+        dialog.Destroy()
+        if result == wx.ID_OK:
+            logging.debug("... modified dictionary: " + str(beamSettings.getDMXdeviceList()))
+            self.refreshDeviceList()
+        self.update_DvcDelete_state()
+        self.update_DvcRestore_state()
 
     def onDvcAdd(self, event):
         self.AddDMXdeviceButton = AddDMXdeviceDialog(self, self.DMXdeviceSelectorDropdown.GetCount() + 1, "Add",
@@ -427,13 +410,17 @@ class DMXcontrolsPanel(wx.Panel):
         self.dfltDvcBtn.Enable(dmxmodule.DMXlibrary.libraryIsModified(beamSettings._dmxDefinitions))
 
     def onDvcRestore(self, event):
-        message = "This will remove all the devices you created abd any changes to the default devices. Are you sure you want to proceed?"
+        message = (
+            "This will remove custom devices and reset changes to the default devices. "
+            "DMX output will pause in any universe that uses a removed device. "
+            "You can remove the missing fixture or recreate its device definition and reload the profile. Continue?"
+        )
         response = wx.MessageBox(message, "Warning", wx.YES_NO | wx.ICON_QUESTION)
         # delete device
         if response == wx.YES:
             # restore defaults
-            beamSettings.getDMXdeviceDict().restoreDefaultLibrary()
-            self.refreshDeviceList()
+            beamSettings.restoreDefaultDMXlibrary()
+            self.reloadFromSettings()
             self.update_DvcDelete_state()
             self.update_DvcRestore_state()
 
