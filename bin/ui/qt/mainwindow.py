@@ -44,6 +44,7 @@ from bin.ui.qt.pages.profiles import ProfilesPage
 from bin.ui.qt.pages.rules import RulesPage
 from bin.ui.qt.pages.settingsforms import PlayerPage, SettingsFormDialog
 from bin.ui.qt.scheduler import QtScheduler
+from bin.ui.qt.style import apply_app_style
 
 # Below this width the sidebar (pages + preview) goes above the page.
 NARROW_WIDTH = 900
@@ -106,6 +107,7 @@ def _icon(name):
 class MainWindow(QMainWindow):
 
     def __init__(self):
+        apply_app_style()
         super().__init__()
         self.setWindowTitle(beamSettings.getString("mainframetitle") + " V" + beamSettings.getString("version"))
         self.move(150, 150)

@@ -87,8 +87,8 @@ jobs:
           python-command: python3
 
   build-qt:
-    # Qt UI artifacts (beam.py --ui=qt), built and smoke-launched on every
-    # platform but not published until the Qt UI reaches parity.
+    # Qt UI artifacts (the default UI since v1.0.0), built and smoke-launched
+    # on every platform. Published only by the release workflow.
     strategy:
       fail-fast: false
       matrix:

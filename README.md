@@ -25,12 +25,20 @@ If you can start your music player and use a settings window, you can use Beam.
 ## Quick Start
 
 1. Start Beam.
-2. Open `Settings` and choose your music player.
-3. Apply the settings.
-4. Start playing a track in your player.
-5. Check that the Beam preview shows the song information.
-6. Open the Beam display window.
-7. Move the display window to your projector, TV, or second screen.
+2. On the **Player** page, choose your music player and click **Test connection**.
+3. Start playing a track in your player.
+4. Check that the live preview (under the page list) shows the song information.
+5. Click `Display` in the top bar to open the display window.
+6. Use the arrow next to `Display` to put it full screen on your projector, TV,
+   or second screen.
+
+Changes apply right away and are saved automatically; there is no Save button.
+
+> **New in v1.0.0:** Beam has a new interface (Qt). The previous one is still
+> available for this release: download the `beam-wx-…` build, or run
+> `python beam.py --ui=wx`. Both use the same settings and profiles. Please
+> [report](https://github.com/MrNidnan/beam-project/issues) anything the new one
+> does worse.
 
 ![Screenshot: Beam main window with media player selection and preview visible](docs/images/user-manual/beam_1_media_selector.png)
 
@@ -104,42 +112,37 @@ Beam lets you change:
 
 ## Live Display Controls
 
-The buttons at the bottom of the main window give you instant, manual control of
-the projected display. These controls are temporary overrides: they do not change
+The buttons in the top bar of the main window give you instant, manual control of
+the projected display, on every page. These controls are temporary overrides: they do not change
 your moods, rules, player state, or background rotation, which keep running
 underneath. Nothing here is saved — everything resets to inactive when Beam starts.
 
-- **Show Message** — opens a small dialog to type a message and pick how long it
+- **Message** — opens a small dialog to type a message and pick how long it
   stays on screen (5–60 seconds, default 15). The message appears centered, in
   large white text, on the preview, the projector, and the browser display. It
   disappears automatically when the time runs out. While a message is showing,
-  the button becomes **Clear Message** so you can remove it early.
-- **Display** — shows or hides the projector window, as before.
+  the button becomes **Clear message (N s)** so you can remove it early.
+- **Display** — shows or hides the projector window. The arrow next to it picks
+  the screen and full screen.
 - **Blackout** — instantly turns the projected display fully black. Your moods,
   rules, and rotation keep running in the background; only the output is hidden.
   While active the button becomes **Resume**; press it to return to the live
   display. A temporary message still appears on top of a blackout.
 
-### Status bar
+### Where to see the current state
 
-The bottom status bar summarizes the current state at a glance:
-
-```
-Player: Playing | Mood: Tango | Display: ON | Network: OFF
-```
-
-- **Player** — current playback status from your music player.
-- **Mood** — the mood currently selected for the display.
-- **Display** — `ON` when the projector window is open, `OFF` when closed, or
-  `BLACKOUT` while blackout is active.
-- **Message** — only shown while a temporary message is active; counts down the
-  seconds remaining, e.g. `Message: 12s`.
-- **Network** — `ON` when the browser/tablet display is enabled, otherwise `OFF`.
+- **Top bar** — `● Foobar2000 · Playing · Mood: Tango`: the player, its playback
+  status and the current mood.
+- **Live preview caption** — `Live preview · Blackout · Message (12 s)` while an
+  override is active, and `display hidden` when the projector window is closed.
+- **Status bar** — the active profile (with a `●` when it has changes since the
+  last *Save to profile*), the save state, and `Network: <address>` or
+  `Network: off` for the browser/tablet display.
 
 ## Played History (Session History)
 
 Beam can automatically keep a record of the songs you played during a session, so
-you have a setlist after each event. Turn it on in `Settings > Played History`.
+you have a setlist after each event. Turn it on in `View > Sharing & history…`.
 
 - **Auto-save played songs** — off by default. When on, Beam appends an entry
   whenever the current track changes. The same track is not logged twice in a row
@@ -242,7 +245,7 @@ This is the recommended fallback for developers and for users on platforms where
 
 If you want rendering controls or technical details:
 
-Beam also includes an expert-only `DisplayTweaks` section for rendering controls that are hidden behind `Settings > Display Expert Controls > Show expert display tweaks`.
+Beam also includes a `DisplayTweaks` section for rendering controls, edited in `View > Display options…` (cover art corner radius, edge softening and outline; the background cache is sized automatically).
 
 These values are saved in the active profile JSON under `DisplayTweaks` and currently include:
 

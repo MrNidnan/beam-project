@@ -7,6 +7,12 @@ If you hit a problem, please report it:
 
 ![Player selection dropdown in Beam settings](../images/user-manual/beam_1_media_selector.png)
 
+Choose your player on the **Player** page, in **Media player**. Only that
+player's settings are shown under it, and they apply right away. **Test
+connection** checks the selected player and shows the result next to the button:
+`✓` with the play state and current song, or `✗` with the reason (for example
+`PlayerNotRunning`). `Details` shows more, such as the Mixxx database path.
+
 ## Which one should I choose?
 
 Choose the player you already use live. The easiest setup is usually the one that
@@ -40,7 +46,7 @@ setup if you are comfortable installing one Foobar2000 component.
 - Beam connects to one Beefweb server URL.
 - If you run a second foobar2000 instance for prelisten, make sure only the main
   playback instance is exposed through the Beefweb URL Beam uses.
-- You can save the Beefweb URL, username, and password in Beam Preferences.
+- Enter the Beefweb URL, username, and password on Beam's **Player** page.
 
 Full details: [FOOBAR_MODULE.md](../FOOBAR_MODULE)
 
@@ -74,9 +80,11 @@ control option; turning it on lets Beam read JRiver more reliably.
 ## Mixxx (Windows, macOS, Linux)
 
 Beam reads Mixxx from its local `mixxxdb.sqlite` database. It auto-detects the
-path, and you can override it in `Preferences > Basic Settings > Mixxx`.
+path (shown greyed out in the empty **Database path** field), and you can
+override it on the **Player** page with Mixxx selected.
 
-- Use **Run test** to see the database path, playback status, and current metadata.
+- Use **Test connection** to see the database path, playback status, and current
+  metadata.
 - Behavior depends on how Mixxx history and Auto DJ are configured.
 - **Limitation:** `Next Tanda` can be inaccurate because Beam reads history + the
   Auto DJ queue rather than a live deck API.
@@ -114,8 +122,8 @@ Rhythmbox, Clementine, Strawberry, Audacious, and more. Browsers (Chrome, Edge,
 Firefox) also work while a tab is playing media.
 
 Use **Detect** to list apps publishing a session right now, pick a **Source app**,
-or leave it on **Active session** to follow whatever is playing. **Run test** shows
-the resolved app, status, and current track.
+or leave it on **Active session** to follow whatever is playing. **Test
+connection** shows the resolved app, status, and current track.
 
 ![Now Playing settings](../images/user-manual/beam_now_playing.png)
 

@@ -156,13 +156,13 @@ VirtualDJ requirements:
 
 Beam setup:
 
-1. Open `Preferences -> Basic Settings`.
+1. Open the **Player** page.
 2. Select `VirtualDJ` as the media player.
 3. Choose `History File` as the integration.
-4. Leave `History File Path` blank for auto-detection, or enter a specific `tracklist.txt` path or `History` folder.
+4. Leave `History file` blank for auto-detection, or enter a specific `tracklist.txt` path or `History` folder.
 5. Choose the history deck Beam should follow when VirtualDJ writes `deck=...` markers. Use `-1` if you want Beam to accept any deck.
 6. In VirtualDJ, make sure history recording is enabled, set `tracklistFormat` to `deck=`get_deck` artist=%author genre=%genre title=%titleremix year=`get_year` filepath=`get_filepath``, and lower `HistoryDelay` if you want Beam to react faster.
-7. Adjust `Recent Track Window (sec)` if you want Beam to forget stale entries faster or slower.
+7. Adjust `Recent track window` if you want Beam to forget stale entries faster or slower.
 
 ### Network Control
 
@@ -182,7 +182,7 @@ Plugin setup in VirtualDJ:
 
 Beam setup:
 
-1. Open `Preferences -> Basic Settings`.
+1. Open the **Player** page.
 2. Select `VirtualDJ` as the media player.
 3. Choose `Network Control` as the integration.
 4. Enter the host, port, and optional bearer token.
@@ -198,7 +198,7 @@ Default Network Control settings in Beam assume:
 
 Beam setup:
 
-1. Open `Preferences -> Basic Settings`.
+1. Open the **Player** page.
 2. Select `VirtualDJ` as the media player.
 3. Choose `Auto (Network -> History)` as the integration.
 4. Configure the Network Control host, port, bearer token, and track source.
@@ -213,7 +213,7 @@ Beam now writes a debug log line on each VirtualDJ poll showing the selected rou
 - `route=fallback-history` when auto mode falls back from Network Control to history
 - `route=history` for direct history polling
 
-The VirtualDJ section in `Preferences -> Basic Settings` also includes a `Run test` button. It executes the current VirtualDJ integration immediately and shows:
+The **Player** page also has a `Test connection` button. With VirtualDJ selected it executes the current VirtualDJ integration immediately and shows:
 
 - the active integration mode
 - the route that was used
@@ -226,7 +226,7 @@ The VirtualDJ section in `Preferences -> Basic Settings` also includes a `Run te
 - `bin/modules/virtualdjmodule.py`: shared VirtualDJ backend with History File and Network Control modes
 - `bin/nowplayingdata.py`: module dispatch
 - `bin/beamsettings.py`: VirtualDJ settings facade
-- `bin/dialogs/preferencespanels/basicsettingspanel.py`: user-facing VirtualDJ settings controls
+- `bin/core/settings_schema.py`: the VirtualDJ settings fields (shown on the Qt Player page; `bin/dialogs/preferencespanels/basicsettingspanel.py` in the wx UI)
 - `resources/json/beamconfig.json`: default config schema and module availability
 - `scripts/smoke_virtualdj.py`: smoke test covering History File, Network Control, hybrid fallback, and history deck selection in CI
 

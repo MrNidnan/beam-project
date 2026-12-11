@@ -42,7 +42,7 @@ Additional auto-detected paths:
 - macOS: `~/Library/Application Support/Mixxx/mixxxdb.sqlite`
 - Linux: `~/.local/share/mixxx/mixxxdb.sqlite`
 
-You can override the database path in `Preferences -> Basic Settings -> Mixxx`.
+You can override the database path on the **Player** page with `Mixxx` selected (`Database path`; the default path is shown greyed out while the field is empty).
 
 ## Status Model
 
@@ -65,7 +65,7 @@ Beam reports where the current Mixxx metadata came from:
 - `Auto DJ queue`: Mixxx did not expose a current history row, so Beam is using the Auto DJ queue only
 - `Mixxx sqlite library metadata`: generic fallback when Beam can read tags but not classify the queue source further
 
-The Mixxx `Run test` button in Beam shows:
+The `Test connection` button on the **Player** page shows:
 
 - selected database path
 - path source (`default`, `auto`, `configured`, or `explicit`)

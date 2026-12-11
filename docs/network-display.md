@@ -20,15 +20,21 @@ devices can connect at the same time, with low latency.
 
 ## How to enable it
 
-1. Open Beam `Settings`.
-2. Go to `Network Display`.
-3. Enable the network display service.
-4. Beam shows the local address you can open in a browser.
+1. In Beam, open `View > Sharing & history…`.
+2. In **Network display**, tick **Enable network display**.
+3. Click `Apply`. Host, port and the on/off switch take effect only when you
+   click `Apply` (`Revert` drops your changes), so Beam never restarts the
+   service while you type.
+4. The status line under the buttons shows the address to open, for example
+   `Listening on 192.168.1.50:8765 · 1 browser`.
+
+If the port is busy, Beam says so right there (for example `Port 8765 is in use
+by another program.`), keeps the previous setting running and saves nothing.
 
 ![Network display settings with host, port, and the local URL](../images/user-manual/beam_network_settings.png)
 
-The status bar shows **Network: ON** when the service is running, and
-**Network: OFF** when it is not.
+The status bar of the main window shows the address (`Network: 192.168.1.50:8765`)
+while the service is running, and `Network: off` when it is not.
 
 ## How to open it from another device
 
@@ -46,7 +52,7 @@ The browser can go full screen and keep the screen awake when you tap it.
   interfaces", so other devices on the network can reach it. Beam shows a detected
   local IP address as a hint for the URL to open.
 - **Port** — the door number on the laptop. The default is **8765**. You can
-  change it in `Settings > Network Display` if that port is busy.
+  change it in `View > Sharing & history…` (then `Apply`) if that port is busy.
 - **Local address** — the full `http://<ip>:<port>` URL to type on the other
   device.
 
@@ -56,7 +62,8 @@ The browser can go full screen and keep the screen awake when you tap it.
 
 - **Same network** — both devices must be on the same Wi-Fi/LAN. Guest networks
   often block device-to-device traffic.
-- **Service enabled** — confirm the status bar shows **Network: ON**.
+- **Service enabled** — confirm the status bar shows `Network:` followed by an
+  address, not `off`.
 - **Right IP** — use the address Beam shows. The laptop's IP can change between
   sessions or networks.
 - **Firewall** — your firewall may block Beam. On Linux especially, you may need

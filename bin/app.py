@@ -18,7 +18,9 @@ from bin.beamsettings import beamSettings
 from bin.beamutils import getBeamConfigPath, getBeamHomePath, getUserHomePath, setLogLevel
 
 UI_CHOICES = ('wx', 'qt')
-DEFAULT_UI = 'wx'
+# Qt is the default since v1.0.0 (docs/QT_MIGRATION_PLAN.md, Phase 7);
+# --ui=wx still starts the wx UI until it is removed in the next release.
+DEFAULT_UI = 'qt'
 UI_TOOLKIT_MODULES = {'wx': 'wx', 'qt': 'PySide6'}
 
 # --smoke-test: start the UI and the core, then close cleanly after this long.

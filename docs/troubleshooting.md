@@ -7,11 +7,15 @@ thing to share when asking for help.
 
 Beam writes `beamlog.txt` in your user home folder under `.beam`.
 
-You can acces to it an visualize it in realtime through the built-in viewer: **`Help > Open Log Viewer`**
+You can open it and follow it in real time in the built-in viewer:
+**`Help > Troubleshooting > Log viewer…`**. `Help > Troubleshooting > Tags…`
+shows every tag Beam reads from the current song, which helps when a text or a
+rule does not show what you expect.
 
 ### Log level
 
-Log verbosity can be changed in settings `Logging > Log Level`
+Log verbosity can be changed in `Help > Troubleshooting > Log level` (or in the
+Log viewer).
 
 - `Info` — normal day-to-day use
 - `Debug` — when troubleshooting or to report a bug.
@@ -23,9 +27,10 @@ If something is failing, switch to `Debug`, reproduce the problem once, then che
 
 Check:
 
-- the correct music player is selected in `Settings`
+- the correct music player is selected on the **Player** page
 - the player is actually running and a song is playing
-- you clicked `Apply` after changing settings
+- **Test connection** on the Player page: it shows what Beam can read (✓ with the
+  current song, or ✗ with the reason)
 - the player-specific setup is complete (see [Player Support](../player-support))
 
 ![Beam open with no active song in the preview](../images/user-manual/beam_empty_preview.png)
@@ -49,11 +54,18 @@ no file path. That is expected — see the limitations in
 
 ## The display opens on the wrong screen
 
-Move the window manually to the correct monitor, then use full screen if needed.
-Windows can reorder displays after reconnecting screens, docks, or projectors.
+Use the arrow next to `Display` in the top bar (or right-click the display
+window) and pick the right screen, then full screen. You can also move the window
+by hand. In the display window, **F11** or a double-click toggles full screen and
+**Esc** leaves it.
 
-> A double-click does not maximize the display window (a framework limitation).
-> Use **F11** to toggle full screen.
+If the screen of a full-screen display is unplugged, Beam moves the display to the
+main screen and brings it back when that screen returns. Windows can still reorder
+displays after reconnecting screens, docks, or projectors.
+
+If the display stays black or flickers on a VM or with old graphics drivers,
+start Beam with the environment variable `BEAM_QT_RENDERER=widget` to use the
+software renderer.
 
 ## The text is hard to read
 
@@ -65,21 +77,23 @@ slider — see [Moods and Backgrounds](../moods-and-backgrounds).
 
 Check, in order:
 
-- the network display service is enabled (status bar shows **Network: ON**)
+- the network display service is enabled (the status bar shows `Network:` with
+  an address, not `off`)
 - the other device is on the **same** Wi-Fi/network
 - you are opening the exact address Beam shows
 - a firewall is not blocking Beam (on Linux you may need to open the port)
 
 ### Port already in use
 
-If the port is taken by another program, change the **Port** in
-`Settings > Network Display` to a free one and reopen the new address. More in
+If the port is taken by another program, Beam says so next to `Apply` and keeps
+the previous setting. Change the **Port** in `View > Sharing & history…` to a free
+one, click `Apply`, and reopen the new address. More in
 [Network Display](../network-display).
 
 ## Foobar2000 (Beefweb) setup issue
 
 Foobar uses the Beefweb component, and Beam connects to one Beefweb URL. Make sure
-the component is installed and the URL/credentials in Beam Preferences point to your
+the component is installed and the URL/credentials on Beam's **Player** page point to your
 main playback instance. See [FOOBAR_MODULE.md](../FOOBAR_MODULE).
 
 ## Windows iTunes
@@ -124,6 +138,18 @@ If you are building Beam on macOS, see [BUILD_MACOS.md](../BUILD_MACOS.md).
 The app must be open and actually playing to publish an MPRIS session. Some apps
 do not publish one at all. Use **Detect** in the Now Playing settings to see what
 the system currently reports.
+
+## Going back to the previous interface
+
+Beam 1.0 has a new interface. If something does not work for you, you can use
+the previous one for this release, with the same settings and profiles (you can
+switch back and forth):
+
+- download the `beam-wx-…` build of the release instead of `beam-…`, or
+- when running from source, start Beam with `python beam.py --ui=wx`.
+
+Please also report what did not work, so it can be fixed before the previous
+interface is removed in the next release.
 
 ## How to report bugs
 

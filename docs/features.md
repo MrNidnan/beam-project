@@ -22,7 +22,12 @@ a track change, then fall back to your default mood. Great for short cues like
 
 Keep separate, named setups for different venues, DJs, projectors, or event
 styles — for example one profile for a formal milonga and one for practica nights.
-Create, switch, rename, and delete profiles in Preferences.
+Create, switch, rename, and delete profiles on the **Profiles** page.
+
+Your changes are saved automatically as you work. **Save to profile** also keeps
+that state as the profile's saved version, and **Revert to profile** goes back to
+it. While you have changes since the last save to profile, the status bar shows a
+`●` after the profile name.
 
 ![Profiles screen](../images/user-manual/beam_profiles.png)
 
@@ -32,6 +37,11 @@ Decide where each piece of song information appears and how it looks: the text
 shown, font size and position, fonts and colors, and alignment. Layout positions
 use percentages, so they scale to any screen. Long titles wrap instead of being
 cut off.
+
+Edit the texts of a mood on the **Moods & Layout** page: pick a text in the list
+(or click it on the live preview) and change it in the editor below. Drag a text
+on the preview to move it. In the text box, type `%` to pick a tag (for example
+`%Artist`); each tag shows its value for the current song.
 
 ![Edit layout item](../images/user-manual/beam_edit_layout_item.png)
 
@@ -60,7 +70,8 @@ blended over (or replacing) the mood background. Useful for a per-orchestra look
 
 Beam can show album cover art, and it preserves the real aspect ratio instead of
 forcing a square. Optional outline, rounded corners, feathering, and opacity are
-available. Cover art can also be used as the artist background.
+available in `View > Display options…`. Cover art can also be used as the
+artist background.
 
 ## Browser / network display
 
@@ -72,10 +83,12 @@ your local network — with low latency and multiple devices at once. See
 
 ## Live display controls
 
-Quick buttons for instant, manual control of the projected screen:
+Quick buttons in the top bar of the main window, on every page, for instant,
+manual control of the projected screen:
 
-- **Show Message / Clear Message** — a centered temporary message (5–60 seconds)
-- **Display** — show or hide the projector window
+- **Message / Clear message** — a centered temporary message (5–60 seconds)
+- **Display** — show or hide the projector window (the arrow next to it picks the
+  screen and full screen)
 - **Blackout / Resume** — black out the output instantly
 
 These are temporary overrides; they do not change your moods, rules, player state,
@@ -83,16 +96,26 @@ or background rotation. See [Live Display Controls](../live-display-controls).
 
 ## Status bar
 
-The bottom status bar summarizes what the audience is seeing at a glance:
+The top bar shows what Beam is reading: the player, its play state and the
+current mood (`● Foobar2000 · Playing · Mood: Tango`). The caption under the live
+preview says when the display is blacked out, showing a message, or hidden.
+
+The bottom status bar shows the active profile and whether your changes are saved,
+and the network display address:
 
 ```
-Player: Playing | Mood: Tango | Display: ON | Network: OFF
+Profile: Milonga night · saved automatically                Network: 192.168.1.4:8765
 ```
 
 ## Auto-save
 
 There is no Save button. Changes apply immediately on the display and are saved
-automatically when you close Beam.
+automatically within a couple of seconds. Invalid values (for example a port out of
+range) are marked on the field and never saved.
+
+The only exception is the network display: its host, port and on/off switch take
+effect when you click `Apply`, so Beam never restarts the listener while you are
+typing.
 
 ## Rules and hide conditions
 
@@ -114,7 +137,7 @@ Beam reads that as: previous genre is Milonga **or** Tango **or** Vals.
 ## Played history (session history)
 
 Beam can auto-save the songs you played during a session so you have a setlist
-afterwards. Turn it on in `Settings > Played History`. One Beam run produces one
+afterwards. Turn it on in `View > Sharing & history…`. One Beam run produces one
 set of files named by the session start time, in any combination of **Text log**,
 **CSV**, and **M3U8 playlist**.
 
@@ -126,12 +149,14 @@ player exposes a real local file path.
 ## Log viewer
 
 Watch Beam's log live, which helps when troubleshooting. Open it from
-`Help > Open Log Viewer`.
+`Help > Troubleshooting > Log viewer…`. The same menu has `Tags…`, which shows
+every tag Beam reads from the current song, and the log level.
 
 ## DMX lighting (macOS and Linux)
 
 Beam can drive DMX lights with mood-based color changes. This is supported on
-macOS and Linux only.
+macOS and Linux only. Set up the lights and the device library on the **DMX**
+page, and choose each mood's colours under **Lighting (DMX)** in the mood editor.
 
 ---
 

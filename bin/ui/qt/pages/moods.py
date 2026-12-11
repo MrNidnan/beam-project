@@ -21,7 +21,7 @@ import platform
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBoxLayout,
                                QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
-                               QSizePolicy, QSlider, QSpinBox, QStackedWidget, QTabWidget, QVBoxLayout, QWidget)
+                               QSizePolicy, QSlider, QSpinBox, QStackedWidget, QTabBar, QVBoxLayout, QWidget)
 
 from bin.beamsettings import beamSettings
 from bin.core import background_options as bg
@@ -77,14 +77,54 @@ def _set_combo(combo, value):
 
 
 def _fit_current(stack):
-    """Let a QStackedWidget / QTabWidget take the height of its current page."""
-    pages = stack if isinstance(stack, QStackedWidget) else stack.findChild(QStackedWidget)
-    for index in range(pages.count()):
-        page = pages.widget(index)
-        vertical = QSizePolicy.Preferred if index == pages.currentIndex() else QSizePolicy.Ignored
+    """Let a QStackedWidget take the height of its current page only."""
+    for index in range(stack.count()):
+        page = stack.widget(index)
+        vertical = QSizePolicy.Preferred if index == stack.currentIndex() else QSizePolicy.Ignored
         page.setSizePolicy(QSizePolicy.Preferred, vertical)
         page.updateGeometry()
     stack.updateGeometry()
+
+
+class CompactTabs(QWidget):
+    """Tabs as tall as the current tab (QTabWidget reserves the tallest one)."""
+
+    currentChanged = Signal(int)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.bar = QTabBar(self)
+        self.bar.setExpanding(False)
+        self.stack = QStackedWidget(self)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(self.bar)
+        layout.addWidget(self.stack)
+        self.bar.currentChanged.connect(self._on_changed)
+
+    def addTab(self, widget, label):
+        self.stack.addWidget(widget)
+        index = self.bar.addTab(label)
+        _fit_current(self.stack)
+        return index
+
+    def count(self):
+        return self.stack.count()
+
+    def currentIndex(self):
+        return self.stack.currentIndex()
+
+    def setCurrentIndex(self, index):
+        self.bar.setCurrentIndex(index)
+
+    def widget(self, index):
+        return self.stack.widget(index)
+
+    def _on_changed(self, index):
+        self.stack.setCurrentIndex(index)
+        _fit_current(self.stack)
+        self.currentChanged.emit(index)
 
 
 ###############################################################################
@@ -673,7 +713,7 @@ class MoodsPage(QWidget):
         self.window = window
         values = lambda: window.displayData.nowPlayingData.convDict
 
-        self.tabs = QTabWidget(self)
+        self.tabs = CompactTabs(self)
         self.tabs.addTab(self._build_moods_tab(), 'Moods')
         self.tabs.addTab(self._build_artist_tab(), 'Artist backgrounds')
         self.tabs.currentChanged.connect(self._on_tab)
@@ -690,7 +730,6 @@ class MoodsPage(QWidget):
         self.editorStack.addWidget(self.artistEditor)
         # Stacks size to their current page only (not the largest one).
         self.editorStack.currentChanged.connect(lambda _i: _fit_current(self.editorStack))
-        self.tabs.currentChanged.connect(lambda _i: _fit_current(self.tabs))
 
         # One column: the lists are as tall as their rows, and the whole page
         # scrolls (the main window puts every page in a scroll area).
@@ -700,7 +739,6 @@ class MoodsPage(QWidget):
         layout.addWidget(self.editorStack)
         layout.addStretch(1)
         _fit_current(self.editorStack)
-        _fit_current(self.tabs)
         self.reloadFromSettings()
 
     # ------------------------------------------------------------ moods tab

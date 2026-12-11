@@ -2,13 +2,18 @@ name: Build Qt artifact
 description: >-
   Install the Qt (PySide6) UI dependencies, smoke-test the Qt shell from
   source, build a one-file PyInstaller executable without wx, smoke-launch the
-  packaged binary offscreen and upload it. Qt artifacts are not published yet
-  (docs/QT_MIGRATION_PLAN.md, Phase 3).
+  packaged binary offscreen and (unless upload is false) upload it. The Qt UI
+  is Beam's default since v1.0.0 (docs/QT_MIGRATION_PLAN.md, Phase 7); the
+  release workflow signs the Windows executable before uploading it.
 
 inputs:
   artifact-name:
     description: Executable and artifact name, without extension (for example beam-qt-lin).
     required: true
+  upload:
+    description: Upload the executable as a workflow artifact ("false" when the caller signs it first).
+    required: false
+    default: "true"
   python-version:
     description: Python version to build with.
     required: false
@@ -104,6 +109,7 @@ runs:
         python scripts/smoke_qt_shell.py --binary "$binary"
 
     - name: Upload Qt artifact
+      if: inputs.upload == 'true'
       uses: actions/upload-artifact@v5
       with:
         name: ${{ inputs.artifact-name }}

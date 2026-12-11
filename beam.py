@@ -26,7 +26,7 @@
 # This Python file uses the following encoding: utf-8
 #
 # Entry point. Everything toolkit-neutral (logging, settings, DMX, core) is in
-# bin/app.py; the UI is chosen with --ui=wx|qt or BEAM_UI (default: wx).
+# bin/app.py; the UI is chosen with --ui=wx|qt or BEAM_UI (default: qt).
 import sys
 
 from bin.app import main

@@ -11,10 +11,10 @@ Beam is packaged as a single-file executable with PyInstaller. Build on the targ
 Beam currently reports its version from `resources/json/strings.json`:
 
 ```json
-"version": "0.7.0.0"
+"version": "1.0.0"
 ```
 
-Release artifact names below use `v0.7.0`.
+The release workflow turns it into the tag `v1.0.0` (an old-style fourth `.0`, as in `0.9.4.0`, is dropped). Release artifact names below use `v0.7.0` as an example.
 
 ## Common Notes
 
@@ -27,41 +27,44 @@ Release artifact names below use `v0.7.0`.
 ## CI Policy
 
 - Branch pushes and pull requests run the GitHub Actions validation workflow only.
-- The validation workflow checks the Python entrypoint on Windows and Linux. It does not package the wx executables. The only artifacts it uploads are the unpublished Qt preview builds (`build-qt` job).
+- The validation workflow checks the Python entrypoint on Windows and Linux. It does not package the wx executables. The only artifacts it uploads are the Qt builds (`build-qt` job), which are not published from there.
 - The validation workflow also exposes an optional manual `run_renderer_soak` input on `workflow_dispatch` to run the longer layered-renderer soak check without affecting the default validation path.
 - Release artifacts are built only by the GitHub Actions release workflow.
 - The Windows release workflow can optionally Authenticode-sign the executable when `WINDOWS_CERTIFICATE_PFX_BASE64` and `WINDOWS_CERTIFICATE_PASSWORD` GitHub Actions secrets are configured.
 - The release workflow runs when you push a `v*` tag, or when you start it manually with `workflow_dispatch` and provide a release tag.
 - The validation and release workflows both call the same shared GitHub composite action for their platform smoke suites before packaging or publishing, which keeps the smoke coverage aligned across pipelines.
 - The release workflow builds the Windows and Linux executables, uploads those workflow artifacts, pauses at the `release-smoke-test` environment gate, and then creates a draft GitHub release.
-- Both workflows also build the Qt UI preview (`beam-qt-win`, `beam-qt-lin`, `beam-qt-mac`, plus the release tag in the release workflow) through `.github/actions/build-qt`. That job smoke-tests the Qt shell from source and the packaged binary offscreen. Qt artifacts are uploaded to the workflow run but not published; see [Qt UI preview](#qt-ui-preview).
+- Both workflows also build the Qt UI through `.github/actions/build-qt` (validation: `beam-qt-win`, `beam-qt-lin`, `beam-qt-mac`). That job smoke-tests the Qt shell, the main window and the settings pages from source, and the packaged binary offscreen.
+- Since v1.0.0 the Qt UI is the default, and the release publishes four executables: the Qt builds as `beam-win-<tag>.exe` and `beam-lin-<tag>` (the Windows one is signed like the wx one), and the wx builds as `beam-wx-win-<tag>.exe` and `beam-wx-lin-<tag>` for one last release. `beam-mac-<tag>` (Qt) is built and smoke-tested but not published; macOS packaging stays manual ([docs/BUILD_MACOS.md](docs/BUILD_MACOS.md)). See [User interfaces](#user-interfaces).
 
-## Qt UI Preview
+## User interfaces
 
-Beam is moving from wxPython to Qt (PySide6) in stages ([docs/QT_MIGRATION_PLAN.md](docs/QT_MIGRATION_PLAN.md)). Both UIs share the same core and settings files, so you can switch freely:
+Beam has moved from wxPython to Qt (PySide6) ([docs/QT_MIGRATION_PLAN.md](docs/QT_MIGRATION_PLAN.md)). Since v1.0.0 Qt is the default. The wx UI is still shipped for one release and is removed after that (Phase 7). Both UIs share the same core and settings files, so you can switch freely:
 
 ```bash
-python beam.py            # wx UI (default)
-python beam.py --ui=qt    # Qt UI; or set BEAM_UI=qt
-python beam.py --ui=qt --smoke-test   # start, run the core briefly, exit (CI)
+python beam.py            # Qt UI (default)
+python beam.py --ui=wx    # wx UI; or set BEAM_UI=wx
+python beam.py --smoke-test   # start, run the core briefly, exit (CI)
 ```
 
-If no UI is chosen and the default toolkit is not installed, Beam falls back to the other one. The Qt UI so far has the main window (display preview, Display and Blackout buttons, status bar, network display) and the display window. In the display window, F11 or a double-click toggles full screen, Esc leaves it, and the right-click menu picks the screen. The settings pages are still being ported.
+If no UI is chosen and the default toolkit is not installed, Beam falls back to the other one, so a wx-only build or a Linux setup with only the distro `wxPython` still starts. In the display window, F11 or a double-click toggles full screen, Esc leaves it, and the right-click menu picks the screen.
 
 The Qt display paints with OpenGL by default. Set `BEAM_QT_RENDERER=widget` to use the software renderer, for example on VMs or broken GPU drivers. Set `BEAM_PAINT_STATS=1` to log paint times.
 
-Each executable ships one toolkit. Build the wx executables with `--exclude-module PySide6` (as below), and the Qt executable with `--exclude-module wx`:
+Each executable ships one toolkit. Build the Qt executables with `--exclude-module wx`, and the wx executables with `--exclude-module PySide6` (the Windows and Linux sections below build the wx ones):
 
 ```bash
 pyinstaller --noconfirm --clean --onefile \
   --add-data "resources:resources" --add-data "docs:docs" \
-  --exclude-module wx --name beam-qt-lin beam.py
-python scripts/smoke_qt_shell.py --binary dist/beam-qt-lin
+  --exclude-module wx --name beam-lin beam.py
+python scripts/smoke_qt_shell.py --binary dist/beam-lin
 ```
 
 On Linux the Qt xcb platform plugin needs `libxcb-cursor0` and the other xcb/xkb libraries listed in `.github/actions/build-qt/action.yml`.
 
-## Windows
+## Windows (wx build)
+
+These steps build the wx executable. For the Qt one (the default UI), install `requirements.txt` without `wxPython` and build with `--exclude-module wx` as in [User interfaces](#user-interfaces).
 
 ### Prerequisites
 
@@ -85,20 +88,20 @@ pyinstaller --noconfirm --noconsole --clean --onefile `
   --add-data "resources;resources" `
   --add-data "docs;docs" `
   --exclude-module PySide6 `
-  --name "beam-win-v0.7.0" `
+  --name "beam-wx-win-v0.7.0" `
   beam.py
 ```
 
 ### Output
 
 ```powershell
-.\dist\beam-win-v0.7.0.exe
+.\dist\beam-wx-win-v0.7.0.exe
 ```
 
 ### Smoke Test
 
 ```powershell
-.\dist\beam-win-v0.7.0.exe
+.\dist\beam-wx-win-v0.7.0.exe
 ```
 
 ### Dev Smoke Scripts
@@ -142,9 +145,9 @@ Notes:
 - SmartScreen reputation is built over time, and a newly issued certificate may still trigger warnings.
 - An EV code-signing certificate usually establishes SmartScreen reputation faster than a standard OV certificate.
 
-## Linux
+## Linux (wx build)
 
-These commands target Debian or Ubuntu style systems.
+These commands target Debian or Ubuntu style systems and build the wx executable. For the Qt one (the default UI), see [User interfaces](#user-interfaces); it needs the Qt xcb libraries instead of `python3-wxgtk4.0`.
 
 ### System Packages
 
@@ -175,21 +178,21 @@ pyinstaller --noconfirm --noconsole --clean --onefile \
   --add-data "resources:resources" \
   --add-data "docs:docs" \
   --exclude-module PySide6 \
-  --name "beam-lin-v0.7.0" \
+  --name "beam-wx-lin-v0.7.0" \
   beam.py
 ```
 
 ### Output
 
 ```bash
-./dist/beam-lin-v0.7.0
+./dist/beam-wx-lin-v0.7.0
 ```
 
 ### Smoke Test
 
 ```bash
-chmod u+x ./dist/beam-lin-v0.7.0
-./dist/beam-lin-v0.7.0
+chmod u+x ./dist/beam-wx-lin-v0.7.0
+./dist/beam-wx-lin-v0.7.0
 ```
 
 ### Dev Smoke Scripts
@@ -226,24 +229,23 @@ The soak job runs only for that manual dispatch path and is marked non-blocking 
 
 1. Update `resources/json/strings.json` if the version changes.
 2. Update `CHANGELOG.md`.
-3. Build the Windows artifact.
-4. Build the Linux artifact.
-5. Smoke test both artifacts.
-6. Tag the release.
+3. Build the Windows and Linux artifacts (Qt, and wx while it ships).
+4. Smoke test the artifacts. For the Qt builds, also open every settings page and check that a profile edited there still opens in the wx build.
+5. Tag the release.
 
 ```bash
 git tag v0.7.0
 git push origin v0.7.0
 ```
 
-7. Wait for the GitHub Actions `Release` workflow to build:
+6. Wait for the GitHub Actions `Release` workflow to build:
 
-- `beam-win-v0.7.0.exe`
-- `beam-lin-v0.7.0`
+- `beam-win-v0.7.0.exe`, `beam-lin-v0.7.0` (Qt, the default UI)
+- `beam-wx-win-v0.7.0.exe`, `beam-wx-lin-v0.7.0` (wx, for the last time)
 
-8. Approve the `release-smoke-test` environment if your repository requires manual approval.
+7. Approve the `release-smoke-test` environment if your repository requires manual approval.
 
-9. Review the draft GitHub release created by the workflow and publish it.
+8. Review the draft GitHub release created by the workflow and publish it.
 
 ## Packaging Notes
 

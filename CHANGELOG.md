@@ -2,7 +2,50 @@
 
 All notable changes in this fork are documented in this file.
 
-## v0.9.6 - 2026-12-11
+## v1.0.0 - 2026-12-11
+
+### Beam 1.0: a new interface — feedback wanted
+
+Beam now starts with a new interface, built on Qt instead of wxPython. It uses
+the same settings files and profiles, so nothing needs to be migrated, and you
+can switch between the new and the previous interface at any time.
+
+- **One window, always live.** A top bar shows the player, play state and mood,
+  with `Display`, `Blackout` and `Message` on every page. The live preview sits
+  under the page list, with a caption for blackout, messages and a hidden
+  display. Five pages: Player, Moods & Layout, Rules, Profiles, and DMX
+  (macOS/Linux).
+- **No Save button.** Changes apply at once and are saved within a couple of
+  seconds; invalid values are marked on the field and never saved. The network
+  display keeps an explicit `Apply`, which never leaves the port half-changed:
+  if the new port is busy, the old one keeps running and the error is shown.
+- **Player page.** Only the selected player's settings are shown, with one
+  `Test connection` button. Now Playing gets a source dropdown with `Detect`.
+- **Moods & Layout.** Moods, text items and rules reorder by drag and drop.
+  Mood conditions read as sentences ("When Genre is Vals · while playing").
+  Text items are edited inline with a `%Tag` picker that shows the current
+  song's values; click a text on the preview to select it and drag it to move
+  it. One background picker for moods and artist backgrounds.
+- **Rules.** Inline editor, and *Try on current song* shows the tags before and
+  after your rules.
+- **Profiles.** *Save to profile* and *Revert to profile*; a `●` in the status
+  bar shows changes since the last save, instead of a prompt.
+- **Display.** GPU-accelerated drawing: fades and cross-fades are smoother and
+  use far less CPU (about 4–8× faster per frame in our measurements). Pick the
+  screen and full screen from the arrow next to `Display`; the display follows
+  screens being unplugged and plugged back. On VMs or old graphics drivers, set
+  `BEAM_QT_RENDERER=widget`.
+- Played history and the network display moved to `View > Sharing & history…`;
+  cover-art and other display tweaks to `View > Display options…`; Tags, the
+  log viewer and the log level to `Help > Troubleshooting`.
+
+**The previous interface is still available in this release only.** Download
+the `beam-wx-…` build, or run `python beam.py --ui=wx` from source. It will be
+removed in the next release, so please report anything the new interface does
+worse: <https://github.com/MrNidnan/beam-project/issues>
+
+Downloads: `beam-win-v1.0.0.exe` and `beam-lin-v1.0.0` are the new interface;
+`beam-wx-win-v1.0.0.exe` and `beam-wx-lin-v1.0.0` the previous one.
 
 ### Added
 
@@ -21,13 +64,13 @@ All notable changes in this fork are documented in this file.
 
 ### Changed
 
-- Settings > Layout redesign: "Moods" and "Artist Backgrounds" now live in a
+- (Previous interface) Settings > Layout redesign: "Moods" and "Artist Backgrounds" now live in a
   tab pane on the left, and selecting an item opens its editor embedded in the
   right column (the separate edit windows and the Edit buttons are gone).
   Changing the selection, switching tabs or pressing Save saves the open
   editor; Add creates the item immediately and opens it for editing. The mood
   editor scrolls when its content is taller than the window.
-- The layout item editor (Add/Edit layout item) is now a modal dialog: only
+- (Previous interface) The layout item editor (Add/Edit layout item) is now a modal dialog: only
   one can be open at a time and it must be saved or cancelled first. This
   prevents two simultaneous layout item editors from corrupting each other's
   edits; the live preview on the display window keeps updating while it is

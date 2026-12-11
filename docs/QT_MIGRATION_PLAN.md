@@ -1,6 +1,6 @@
 # Qt Migration Plan (wxPython → PySide6)
 
-Status: proposal · Target toolkit: **PySide6 (Qt 6, LGPL)** · Owner: Beam maintainers
+Status: Phases 1–6 done, Phase 7 Release N done (Qt default in v1.0.0) · Target toolkit: **PySide6 (Qt 6, LGPL)** · Owner: Beam maintainers
 
 This plan moves Beam's desktop UI from wxPython to Qt in phases that each
 ship on their own. Phases 0–2 are refactors that land in the existing wx app
@@ -886,6 +886,52 @@ Windows/Linux desktops or round-tripped by hand through wx):**
    `BUILD.md`, `docs/BUILD_MACOS.md`, `DEVELOPER.md` and the wiki screenshots.
    Update the user manual (`docs/*.md`, `docs/images/user-manual/`) for the
    new page layout as part of Release N, not N+1.
+
+**Status: Release N implemented (v1.0.0, not yet tagged). Release N+1 (wx
+removal) deliberately not started:** it is gated on feedback from Release N
+and on the parity checklist (section 6), whose manual items (other OSes,
+multi-monitor, the wx ↔ Qt round trip by hand) are still open.
+
+- **Default UI.** `bin/app.py`: `DEFAULT_UI = 'qt'`. `--ui=wx` / `BEAM_UI=wx`
+  still start wx. When the UI is not chosen and PySide6 is missing (the wx
+  builds, or a Linux setup with only the distro `wxPython`), Beam falls back
+  to wx, as before. `scripts/smoke_qt_shell.py` pins this: default `qt`,
+  env/flag override, fallback only when not explicit. The packaged Qt binary
+  is now smoke-launched without `--ui`, so it proves the default.
+- **Artifacts.** The release publishes four executables:
+  - Qt, the new default: `beam-win-<tag>.exe` (signed, like the wx one) and
+    `beam-lin-<tag>`. These take the old names, so existing download links
+    get the new UI;
+  - wx, one last time: `beam-wx-win-<tag>.exe` and `beam-wx-lin-<tag>`.
+  - `beam-mac-<tag>` (Qt) is built and smoke-tested but not published; macOS
+    packaging stays manual (`docs/BUILD_MACOS.md`), as for wx.
+  - `.github/actions/build-qt` has an `upload` input so the release job can
+    sign the Windows binary before uploading it. The release body explains
+    the two interfaces and asks for feedback; the manual smoke-test gate now
+    lists the Qt builds and a Qt → wx round-trip check.
+- **Release notes.** `CHANGELOG.md` v1.0.0 opens with "Beam 1.0: a new interface —
+  feedback wanted": what changed, where things moved, how to go back, and
+  that wx goes in the next release. `docs/changelog.md` has a highlight.
+- **User manual.** `getting-started`, `features`, `live-display-controls`,
+  `moods-and-backgrounds`, `network-display`, `player-support`,
+  `troubleshooting` (new "Going back to the previous interface"), `download`,
+  the module docs (Foobar, Mixxx, VirtualDJ, network display), `README.md`,
+  `BUILD.md` and the in-app `docs/Help.html` describe the Qt UI.
+- **Screenshots.** 15 images in `docs/images/user-manual/` were replaced with
+  Qt ones, from `scripts/capture_manual_screenshots.py`. It runs the real UI
+  on macOS with a throwaway HOME and a sample tanda; images are scaled to
+  1280 px wide. Still wx, because they need Windows/Linux:
+  `beam_now_playing.png`. Photos and browser shots are unchanged.
+- **macOS look.** The native macOS style centred forms and kept fields at
+  their size hint (truncated combo boxes and spin boxes). `bin/ui/qt/style.py`
+  (`BeamStyle`, a `QProxyStyle`) gives every platform left-aligned forms whose
+  fields grow. The Moods & Layout tabs (`CompactTabs`) are only as tall as the
+  current tab.
+- **Release N+1 checklist** (when feedback allows): delete `bin/dialogs/`,
+  `bin/ui/wx/`, `bin/mainframe.py`, `defaultlayoutpanel.py`, the wx jobs and
+  `beam-wx-*` artifacts, `wxPython` from `requirements.txt` and the apt
+  installs, the `--ui=wx` fallback in `bin/app.py`, and the wx notes in
+  `BUILD.md`, the troubleshooting page, the download page and Help.
 
 ### Phase 8 — Settings schema clean-up (after wx is removed)
 

@@ -49,17 +49,17 @@ That list maps directly onto Beam's `SongObject` fields.
 
 Configuration
 
-Beam now supports saved Foobar2000 Beefweb settings in the main Preferences UI when `Foobar2000` is the selected media player.
+Beam saves the Foobar2000 Beefweb settings on the **Player** page when `Foobar2000` is the selected media player.
 
-Open `Settings`, choose `Foobar2000` as the media player, and Beam will show the `Foobar2000 Beefweb` section directly below the media-player selector.
+Open the **Player** page, choose `Foobar2000` as the media player, and Beam shows the `Foobar2000` section below the media-player selector.
 
 - `Beefweb URL`
   Default: `http://localhost:8880/api/`
-- `Beefweb Username`
+- `Username`
   Optional username if Beefweb authentication is enabled.
-- `Beefweb Password`
+- `Password`
   Optional password if Beefweb authentication is enabled.
-- `Run test`
+- `Test connection`
   Runs the current Foobar2000 integration immediately and shows the detected status, Beefweb target, and current metadata.
 
 These settings are stored in Beam configuration as:
@@ -82,7 +82,7 @@ If you run a second foobar2000 instance for preview or prelisten, Beam can only 
 
 For a reliable setup, expose Beefweb only on the foobar2000 instance you want Beam to follow. If your preview instance also has Beefweb enabled, disable it there or move it to a different port that Beam is not using.
 
-Beam first reads the saved Preferences values. Environment variables are only used as a fallback for older setups that have not moved to the saved settings yet.
+Beam first reads the saved settings. Environment variables are only used as a fallback for older setups that have not moved to the saved settings yet.
 
 Environment variables are still accepted as a fallback for older setups:
 
@@ -138,7 +138,7 @@ Failure Behavior
 Diagnostics
 
 - Beam writes a debug log line for each Foobar2000 poll showing the route, status, Beefweb base URL, authentication mode, and active playlist position when available.
-- The `Run test` button in the `Foobar2000 Beefweb` preferences section executes the current integration without waiting for the next poll and shows the detected status and song metadata.
+- The `Test connection` button on the **Player** page executes the current integration without waiting for the next poll and shows the detected status and song metadata.
 
 How To Extend It
 

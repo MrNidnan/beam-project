@@ -4,6 +4,12 @@
 
 - [Browse all GitHub releases](https://github.com/MrNidnan/beam-project/releases)
 
+Each release has a Windows (`beam-win-<version>.exe`) and a Linux
+(`beam-lin-<version>`) download. Since v1.0.0 these have Beam's new interface.
+For v1.0.0 only, the previous interface is also published as
+`beam-wx-win-<version>.exe` and `beam-wx-lin-<version>`. Both use the same
+settings and profiles, so you can try one and go back to the other.
+
 ## Run from source (all platforms)
 
 If there is no packaged build for your system, you can run Beam directly with
@@ -37,6 +43,10 @@ python beam.py
 Use the same Python steps as Linux. See the collaborator packaging guide in
 [BUILD_MACOS.md](../BUILD_MACOS) and the build notes in
 [../BUILD.md](https://github.com/MrNidnan/beam-project/blob/master/BUILD.md).
+
+Running from source starts the new interface. To use the previous one (v1.0.0
+only), start Beam with `python beam.py --ui=wx`. If the new interface's toolkit
+(PySide6) is not installed, Beam starts the previous one automatically.
 
 ## Having trouble?
 

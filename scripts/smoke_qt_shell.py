@@ -59,6 +59,33 @@ EXPECTED_LOG_LINES = (
 )
 
 
+# The default UI is Qt (Phase 7); BEAM_UI / --ui=wx still pick wx; without
+# PySide6 an unchosen UI falls back to wx, while an explicit --ui=qt fails.
+UI_CHOICE_CHECK_CODE = (
+    "import os, sys\n"
+    "sys.path.insert(0, '.')\n"
+    "import bin.app as app\n"
+    "os.environ.pop('BEAM_UI', None)\n"
+    "assert app.parse_args([]).ui == 'qt', 'default UI is not qt'\n"
+    "assert not app.parse_args([]).ui_explicit\n"
+    "assert app.parse_args(['--ui=wx']).ui == 'wx'\n"
+    "os.environ['BEAM_UI'] = 'wx'\n"
+    "assert app.parse_args([]).ui == 'wx' and app.parse_args([]).ui_explicit\n"
+    "def fake_loader(name):\n"
+    "    if name == 'qt':\n"
+    "        raise ImportError('No module named PySide6', name='PySide6')\n"
+    "    return 'wx-runner'\n"
+    "app._load_ui_runner = fake_loader\n"
+    "assert app.resolve_ui('qt', explicit=False) == ('wx', 'wx-runner'), 'no fallback to wx'\n"
+    "try:\n"
+    "    app.resolve_ui('qt', explicit=True)\n"
+    "    raise SystemExit('explicit --ui=qt must not fall back')\n"
+    "except ImportError:\n"
+    "    pass\n"
+    "print('UI choice ok')\n"
+)
+
+
 def _parse_args():
     parser = argparse.ArgumentParser(description='Qt shell smoke test.')
     parser.add_argument('--binary', help='Packaged Beam executable to launch instead of the sources.')
@@ -82,12 +109,19 @@ def main():
         'USERPROFILE': temp_home,
         'LOCALAPPDATA': temp_home,
         'QT_QPA_PLATFORM': 'offscreen',
-        'BEAM_UI': 'qt',
     })
+    env.pop('BEAM_UI', None)
 
     if args.binary:
-        command = [str(Path(args.binary).resolve()), '--ui=qt', '--smoke-test']
+        # No --ui: the packaged Qt build must start Qt by default.
+        command = [str(Path(args.binary).resolve()), '--smoke-test']
     else:
+        check = subprocess.run([sys.executable, '-c', UI_CHOICE_CHECK_CODE], cwd=str(ROOT), env=env,
+                               capture_output=True, text=True, timeout=60)
+        if check.returncode != 0 or 'UI choice ok' not in check.stdout:
+            print('UI choice check failed:')
+            print(((check.stdout or '') + (check.stderr or '')).strip())
+            return 1
         command = [sys.executable, '-c', CHILD_CODE]
         check = subprocess.run([sys.executable, '-c', SCHEDULER_CHECK_CODE], cwd=str(ROOT), env=env,
                                capture_output=True, text=True, timeout=60)
