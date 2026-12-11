@@ -216,6 +216,39 @@ three platforms); golden tests pass headless.
 **Exit:** Qt artifacts build in CI on Windows, Linux and macOS and open an
 empty main window; offscreen smoke test passes.
 
+**Status: implemented. The CI run on all three OSes has not happened yet; it
+needs a push.** Notes:
+
+- `bin/app.py` is the toolkit-neutral bootstrap. It handles the command line
+  (`--ui`, `BEAM_UI`, `--smoke-test`), logging, settings and DMX
+  start/stop. `BeamSession` holds the core that both UIs use: display data,
+  network service, and the player-update timer. `beam.py` is now just the
+  entry point. When the UI isn't chosen explicitly and its toolkit is
+  missing, Beam falls back to the other UI, so a Qt-only build starts Qt.
+- The wx `MainFrame` runs on `BeamSession`. Both UIs build the status-bar
+  text with `bin/core/status.py`.
+- `bin/ui/qt/`:
+  - `app.py`: `QApplication`
+  - `scheduler.py`: `QtScheduler`, using `QTimer` plus a queued signal for
+    calls back to the UI thread
+  - `mainwindow.py`: menu bar, status bar and placeholder central widget;
+    `closeEvent` saves settings and stops the network service
+- Dependency: `PySide6-Essentials==6.8.*`. It includes QtCore, QtGui,
+  QtWidgets and QtOpenGL(Widgets), which Phase 4 needs.
+- CI: `.github/actions/build-qt` is used by `build.yml` (job `build-qt`:
+  Windows, Ubuntu 22.04, macOS 14) and `release.yml`. It installs the xcb
+  and wayland runtime libraries and checks that `libqxcb.so` resolves. It
+  then runs `scripts/smoke_qt_shell.py` from source and against the
+  PyInstaller one-file binary (`--exclude-module wx`), and uploads
+  `beam-qt-*`. The wx builds now pass `--exclude-module PySide6`.
+- `scripts/smoke_qt_shell.py` blocks wx in the child process, so it fails if
+  `--ui=qt` imports wx. It also checks that `QtScheduler` timers fire and
+  that worker results come back on the UI thread.
+- Verified locally on macOS: offscreen smoke test from source; a PyInstaller
+  build of 40 MB with no wx modules and the cocoa/offscreen plugins bundled,
+  whose packaged binary passes the smoke test; the network display serving
+  under Qt; the wx UI and fallback paths.
+
 ### Phase 4 — Qt display renderer (large, the main payoff)
 
 1. `DisplayWidget(QOpenGLWidget)` that paints a `RenderFrame` with `QPainter`.

@@ -27,13 +27,37 @@ Release artifact names below use `v0.7.0`.
 ## CI Policy
 
 - Branch pushes and pull requests run the GitHub Actions validation workflow only.
-- The validation workflow checks the Python entrypoint on Windows and Linux, but it does not package Beam and it does not upload artifacts.
+- The validation workflow checks the Python entrypoint on Windows and Linux. It does not package the wx executables. The only artifacts it uploads are the unpublished Qt preview builds (`build-qt` job).
 - The validation workflow also exposes an optional manual `run_renderer_soak` input on `workflow_dispatch` to run the longer layered-renderer soak check without affecting the default validation path.
 - Release artifacts are built only by the GitHub Actions release workflow.
 - The Windows release workflow can optionally Authenticode-sign the executable when `WINDOWS_CERTIFICATE_PFX_BASE64` and `WINDOWS_CERTIFICATE_PASSWORD` GitHub Actions secrets are configured.
 - The release workflow runs when you push a `v*` tag, or when you start it manually with `workflow_dispatch` and provide a release tag.
 - The validation and release workflows both call the same shared GitHub composite action for their platform smoke suites before packaging or publishing, which keeps the smoke coverage aligned across pipelines.
 - The release workflow builds the Windows and Linux executables, uploads those workflow artifacts, pauses at the `release-smoke-test` environment gate, and then creates a draft GitHub release.
+- Both workflows also build the Qt UI preview (`beam-qt-win`, `beam-qt-lin`, `beam-qt-mac`, plus the release tag in the release workflow) through `.github/actions/build-qt`. That job smoke-tests the Qt shell from source and the packaged binary offscreen. Qt artifacts are uploaded to the workflow run but not published; see [Qt UI preview](#qt-ui-preview).
+
+## Qt UI Preview
+
+Beam is moving from wxPython to Qt (PySide6) in stages ([docs/QT_MIGRATION_PLAN.md](docs/QT_MIGRATION_PLAN.md)). Both UIs share the same core and settings files, so you can switch freely:
+
+```bash
+python beam.py            # wx UI (default)
+python beam.py --ui=qt    # Qt UI; or set BEAM_UI=qt
+python beam.py --ui=qt --smoke-test   # start, run the core briefly, exit (CI)
+```
+
+If no UI is chosen and the default toolkit is not installed, Beam falls back to the other one. The Qt UI so far opens only the main window, with the menu bar, the status bar, the core and the network display. The display and settings pages are still being ported.
+
+Each executable ships one toolkit. Build the wx executables with `--exclude-module PySide6` (as below), and the Qt executable with `--exclude-module wx`:
+
+```bash
+pyinstaller --noconfirm --clean --onefile \
+  --add-data "resources:resources" --add-data "docs:docs" \
+  --exclude-module wx --name beam-qt-lin beam.py
+python scripts/smoke_qt_shell.py --binary dist/beam-qt-lin
+```
+
+On Linux the Qt xcb platform plugin needs `libxcb-cursor0` and the other xcb/xkb libraries listed in `.github/actions/build-qt/action.yml`.
 
 ## Windows
 
@@ -58,6 +82,7 @@ pip install pyinstaller
 pyinstaller --noconfirm --noconsole --clean --onefile `
   --add-data "resources;resources" `
   --add-data "docs;docs" `
+  --exclude-module PySide6 `
   --name "beam-win-v0.7.0" `
   beam.py
 ```
@@ -147,6 +172,7 @@ python -m pip install pyinstaller
 pyinstaller --noconfirm --noconsole --clean --onefile \
   --add-data "resources:resources" \
   --add-data "docs:docs" \
+  --exclude-module PySide6 \
   --name "beam-lin-v0.7.0" \
   beam.py
 ```

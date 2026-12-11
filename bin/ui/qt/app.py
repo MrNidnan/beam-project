@@ -1,0 +1,35 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+#
+# Qt UI entry point, started by bin/app.py for --ui=qt.
+#
+# The network service keeps its own asyncio thread (bin/network/service.py),
+# so no asyncio/Qt loop integration (qasync) is needed.
+
+import logging
+import sys
+
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication
+
+from bin.ui.qt.mainwindow import MainWindow
+
+
+def run(options):
+    app = QApplication.instance() or QApplication(sys.argv[:1])
+    app.setApplicationName('Beam')
+    app.setOrganizationName('Beam')
+
+    main_window = MainWindow()
+    main_window.show()
+
+    if getattr(options, 'smoke_test', False):
+        from bin.app import SMOKE_TEST_EXIT_MS
+
+        def close_for_smoke_test():
+            logging.info("Beam smoke test: closing")
+            main_window.close()
+
+        QTimer.singleShot(SMOKE_TEST_EXIT_MS, close_for_smoke_test)
+
+    return app.exec()

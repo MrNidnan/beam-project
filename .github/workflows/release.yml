@@ -125,6 +125,7 @@ jobs:
           .\.venv\Scripts\python.exe -m PyInstaller --noconfirm --noconsole --clean --onefile `
             --add-data "resources;resources" `
             --add-data "docs;docs" `
+            --exclude-module PySide6 `
             --name "${{ needs.prepare.outputs.windows_artifact_name }}" `
             beam.py
 
@@ -215,6 +216,7 @@ jobs:
           python3 -m PyInstaller --noconfirm --noconsole --clean --onefile \
             --add-data "resources:resources" \
             --add-data "docs:docs" \
+            --exclude-module PySide6 \
             --name "${{ needs.prepare.outputs.linux_artifact_name }}" \
             beam.py
 
@@ -224,6 +226,31 @@ jobs:
           name: ${{ needs.prepare.outputs.linux_artifact_name }}
           path: ${{ needs.prepare.outputs.linux_artifact_path }}
           if-no-files-found: error
+
+  build-qt:
+    # Qt UI artifacts are built alongside the wx ones but not published yet
+    # (docs/QT_MIGRATION_PLAN.md, Phase 3); download them from the run.
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            label: win
+          - os: ubuntu-22.04
+            label: lin
+          - os: macos-14
+            label: mac
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Build and smoke-test Qt artifact
+        uses: ./.github/actions/build-qt
+        with:
+          artifact-name: beam-qt-${{ matrix.label }}-${{ needs.prepare.outputs.release_tag }}
 
   smoke-test:
     needs:

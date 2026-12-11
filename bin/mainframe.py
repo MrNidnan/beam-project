@@ -26,15 +26,15 @@
 # This Python file uses the following encoding: utf-8
 
 import logging
-import math
 import os
 import platform
 
 import wx
 
+from bin.app import BeamSession
 from bin.beamsettings import beamSettings
 from bin.beamutils import getBeamHomePath
-from bin.displaydata import DisplayData
+from bin.core.status import format_status_text
 from bin.dialogs.preferencespanels.displaypanel import DisplayPanel
 
 from bin.dialogs.preferencespanels.basicsettingspanel import BasicSettingsPanel
@@ -50,7 +50,6 @@ from bin.dialogs.logviewerdialog import LogViewerDialog
 from bin.dialogs.messagedialog import ShowMessageDialog
 from bin.dialogs import aboutdialog
 from bin.dialogs.displayframe import DisplayFrame
-from bin.network import BeamNetworkService
 from bin.ui.wx.scheduler import WxScheduler
 
 
@@ -69,14 +68,13 @@ class MainFrame(wx.Frame):
         # self.SetDoubleBuffered(True)
 
         # All timers (here and in DisplayData) go through the scheduler so the
-        # core stays toolkit-neutral.
+        # core stays toolkit-neutral. The session (bin/app.py) owns the display
+        # data, the network service and the player-update timer.
         self.scheduler = WxScheduler()
-        self.displayData = DisplayData(self, self.scheduler)
+        self.session = BeamSession(self, self.scheduler)
+        self.displayData = self.session.displayData
+        self.networkService = self.session.networkService
         self.displayFrame = DisplayFrame(self.displayData)
-        self.networkService = BeamNetworkService()
-        self.networkService.start()
-        self.displayData._apply_expired_display_state()
-        self.networkService.publish_display_state(self.displayData)
 
         # Set Icon
         appPath = getBeamHomePath()
@@ -85,11 +83,10 @@ class MainFrame(wx.Frame):
         self.SetIcon(self.favicon)
 
 
-        # start first update (worker) instantly
-        self.displayData.updateData()
-        # Repeat updateData() in the main loop; refresh time in ms from config, default 6311.
-        # (The transition and background-rotation timers live in DisplayData.)
-        self.timer = self.scheduler.repeat(beamSettings.getUpdtime(), self.displayData.updateData)
+        # Start the network display, the first player update (worker) and the
+        # repeating update timer. (Transition/rotation timers live in DisplayData.)
+        self.session.start()
+        self.timer = self.session.updateTimer
         # One-shot timer that clears the temporary message when it expires.
         self.MessageTimer = self.scheduler.create_timer(self.onMessageExpired)
         # 1s repeating timer to tick the message countdown in the status bar.
@@ -191,14 +188,8 @@ class MainFrame(wx.Frame):
 
     def destroyFrame(self):
         self.scheduler.stop_all()
-        try:
-            self._persistDirtySettings()
-        except Exception as e:
-            logging.error(e, exc_info=True)
-        try:
-            self.networkService.stop()
-        except Exception as e:
-            logging.error(e, exc_info=True)
+        # Saves dirty settings and stops the network service.
+        self.session.shutdown()
         self.displayFrame.Hide()
         self.displayFrame.Destroy()
         self.Hide()
@@ -232,8 +223,7 @@ class MainFrame(wx.Frame):
 
 
     def _persistDirtySettings(self, force=False):
-        if force or beamSettings.isDirty():
-            beamSettings.dumpConfig()
+        self.session.persistDirtySettings(force)
 
 
     #
@@ -372,29 +362,11 @@ class MainFrame(wx.Frame):
     #
     def updateStatusBar(self):
         try:
-            playback = self.displayData.currentPlaybackStatus or "-"
-            mood = self.displayData.currentMoodName or "-"
-
-            if self.displayData.isBlackoutActive():
-                display_state = "BLACKOUT"
-            elif self.displayFrame.IsShown():
-                display_state = "ON"
-            else:
-                display_state = "OFF"
-
-            network_state = "ON" if beamSettings.getNetworkServiceEnabled() else "OFF"
-
-            segments = [
-                "Player: " + playback,
-                "Mood: " + mood,
-                "Display: " + display_state,
-            ]
-            if self.displayData.isTempMessageActive():
-                remaining = int(math.ceil(self.displayData.getTempMessageSecondsRemaining()))
-                segments.append("Message: " + str(max(0, remaining)) + "s")
-            segments.append("Network: " + network_state)
-
-            self.SetStatusText(" | ".join(segments))
+            self.SetStatusText(format_status_text(
+                self.displayData,
+                self.displayFrame.IsShown(),
+                beamSettings.getNetworkServiceEnabled(),
+            ))
         except Exception as e:
             logging.error(e, exc_info=True)
 

@@ -1,0 +1,101 @@
+name: Build Qt artifact
+description: >-
+  Install the Qt (PySide6) UI dependencies, smoke-test the Qt shell from
+  source, build a one-file PyInstaller executable without wx, smoke-launch the
+  packaged binary offscreen and upload it. Qt artifacts are not published yet
+  (docs/QT_MIGRATION_PLAN.md, Phase 3).
+
+inputs:
+  artifact-name:
+    description: Executable and artifact name, without extension (for example beam-qt-lin).
+    required: true
+  python-version:
+    description: Python version to build with.
+    required: false
+    default: "3.12"
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v6
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install Qt system libraries (Linux)
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        # Runtime libraries of the Qt xcb (X11) and wayland platform plugins;
+        # libxcb-cursor0 is required by Qt >= 6.5 on X11.
+        sudo apt-get update
+        sudo apt-get install -y \
+          libegl1 libgl1 libfontconfig1 libdbus-1-3 \
+          libxkbcommon0 libxkbcommon-x11-0 \
+          libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 \
+          libxcb-xinerama0 libxcb-randr0 libxcb-render-util0 libxcb-image0 libxcb-xkb1 \
+          libwayland-client0 libwayland-cursor0 libwayland-egl1
+
+    - name: Install Python dependencies
+      shell: bash
+      run: |
+        # Everything in requirements.txt except wxPython (this build ships Qt
+        # only) and dbus-python (needs a C toolchain; MPRIS uses dbus-next).
+        grep -v -i -E '^(wxPython|dbus-python)' requirements.txt > "$RUNNER_TEMP/requirements-qt.txt"
+        python -m pip install --upgrade pip setuptools wheel
+        python -m pip install -r "$RUNNER_TEMP/requirements-qt.txt"
+        python -m pip install pyinstaller
+        python -c "import PySide6; print('PySide6', PySide6.__version__)"
+
+    - name: Check Qt platform plugins (Linux)
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        platforms_dir=$(python -c "import os, PySide6; print(os.path.join(os.path.dirname(PySide6.__file__), 'Qt', 'plugins', 'platforms'))")
+        ls -1 "$platforms_dir"
+        test -f "$platforms_dir/libqxcb.so" || { echo "xcb platform plugin missing" >&2; exit 1; }
+        if ls "$platforms_dir" | grep -q qwayland; then
+          echo "wayland platform plugin present"
+        else
+          echo "::warning::wayland platform plugin not shipped with this PySide6 build"
+        fi
+        if ldd "$platforms_dir/libqxcb.so" | grep "not found"; then
+          echo "xcb platform plugin has unresolved libraries" >&2
+          exit 1
+        fi
+
+    - name: Smoke-test Qt shell from source
+      shell: bash
+      run: python scripts/smoke_qt_shell.py
+
+    - name: Build Qt executable
+      shell: bash
+      run: |
+        # --exclude-module wx keeps the toolkit out of the Qt build; beam.py
+        # imports both UIs, each build ships one. Windows builds are windowed
+        # like the wx release (the smoke test reads the log file).
+        windowed=""
+        if [ "$RUNNER_OS" = "Windows" ]; then windowed="--noconsole"; fi
+        python -m PyInstaller --noconfirm --clean --onefile $windowed \
+          --add-data "resources:resources" \
+          --add-data "docs:docs" \
+          --exclude-module wx \
+          --name "${{ inputs.artifact-name }}" \
+          beam.py
+
+    - name: Smoke-launch packaged Qt executable
+      shell: bash
+      run: |
+        binary="dist/${{ inputs.artifact-name }}"
+        if [ "$RUNNER_OS" = "Windows" ]; then binary="$binary.exe"; fi
+        ls -lah "$binary"
+        python scripts/smoke_qt_shell.py --binary "$binary"
+
+    - name: Upload Qt artifact
+      uses: actions/upload-artifact@v5
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: |
+          dist/${{ inputs.artifact-name }}
+          dist/${{ inputs.artifact-name }}.exe
+        if-no-files-found: error
