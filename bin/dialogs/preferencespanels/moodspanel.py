@@ -29,7 +29,7 @@ import wx, os
 import logging
 import numpy
 from copy import deepcopy
-from bin.beamutils import normalizeMacControlHeight
+from bin.ui.wx.windowutils import normalizeMacControlHeight
 from bin.dialogs.editartistbackgrounddialog import ArtistBackgroundEditorPanel, create_default_artist_background_mapping
 from bin.dialogs.editmooddialog import MoodEditorPanel
 

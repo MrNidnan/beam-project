@@ -32,7 +32,8 @@ import subprocess
 import sys
 
 import wx
-from bin.beamutils import logLevelList, normalizeMacControlHeight, setLogLevel
+from bin.beamutils import logLevelList, setLogLevel
+from bin.ui.wx.windowutils import normalizeMacControlHeight
 from bin.modules import mixxxutils
 
 

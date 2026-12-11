@@ -26,7 +26,6 @@
 # This Python file uses the following encoding: utf-8
 
 import json
-import wx
 import platform
 import logging
 import os
@@ -42,25 +41,8 @@ from copy import deepcopy
 # stringResources[] must be initialized before
 #
 class BeamSettings:
-    # Define Dictionaries
-    # these are static class variables
-    FontTypeDictionary = {"Decorative":wx.DECORATIVE, 
-                    "Default":wx.FONTFAMILY_DEFAULT,
-                    "Modern":wx.FONTFAMILY_MODERN,
-                    "Roman":wx.FONTFAMILY_ROMAN,
-                    "Script":wx.FONTFAMILY_SCRIPT,
-                    "Swiss":wx.FONTFAMILY_SWISS,
-                    "Teletype":wx.FONTFAMILY_TELETYPE
-                    }
-    FontWeightDictionary = {"Bold":wx.BOLD,
-                   "Light":wx.FONTWEIGHT_LIGHT,
-                   "Normal":wx.FONTWEIGHT_NORMAL
-                    }
-    FontStyleDictionary = {"Italic":wx.ITALIC,
-                  "Normal":wx.FONTSTYLE_NORMAL,
-                  "Slant":wx.FONTSTYLE_SLANT
-                    }
-
+    # Font family/weight/style are stored as names ("Bold", "Italic", ...) in
+    # beamconfig.json; each UI maps them to toolkit constants (bin/ui/wx/fonts.py).
 
     def __init__(self):
         # load strings from strings.json

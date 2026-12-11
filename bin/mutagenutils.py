@@ -26,9 +26,7 @@
 # This Python file uses the following encoding: utf-8
 import logging
 import os
-
-import wx
-from io import BytesIO
+from collections import namedtuple
 
 from bin.songclass import SongObject
 from mutagen import File
@@ -149,25 +147,6 @@ def readSongObject(filePath):
 ########################################################
 # DRAW TEXT & CoverArt
 ########################################################
-def getBitmapTypeFromMime(mimeType):
-    bitmapType = None
-    mimeType = mimeType.lower()
-
-    if (mimeType == 'image/jpeg') or (mimeType == 'image/jpg'):
-        bitmapType = wx.BITMAP_TYPE_JPEG
-    if mimeType == 'image/png':
-        bitmapType = wx.BITMAP_TYPE_PNG
-    if mimeType == 'image/gif':
-        bitmapType = wx.BITMAP_TYPE_GIF
-    if mimeType == 'image/bmp':
-        bitmapType = wx.BITMAP_TYPE_BMP
-    if not bitmapType:
-        logging.warning("Unkown mime type: " + mimeType)
-        bitmapType = wx.BITMAP_TYPE_ANY
-
-    return bitmapType
-
-
 def getPreferredId3ApicTag(id3Frame):
     apicTags = id3Frame.getall("APIC")
     if not apicTags:
@@ -272,86 +251,18 @@ def readCoverArtData(filePath):
     return None, None
 
 
-def readCoverArtImage(filePath):
-    logging.debug("readCoverArtImage(" + filePath + ")")
-    coverArtImage = None
-    bitmapType = None
+# Encoded cover-art image as found in the file (or a sibling .jpg). The UI
+# decodes it (bin/ui/wx/images.py) so this module stays toolkit-free. A new
+# object is created per read, so UIs can cache decoded images by identity.
+CoverArt = namedtuple('CoverArt', ['data', 'mime', 'source_path'])
 
-    iswxlog = wx.Log.IsEnabled
-    if iswxlog:
-        wx.Log.EnableLogging(enable=False)
 
-    if not coverArtImage:
-        try:
-            data, mime_type = readCoverArtData(filePath)
-            if data:
-                bitmapType = getBitmapTypeFromMime(mime_type or 'image/jpeg')
-                coverArtImage = wx.Image(BytesIO(data), bitmapType)
-        except Exception:
-            pass
-
-        if not coverArtImage:
-            try:
-                # AlbumArt_{GUID}.* ?
-                # PRIV=WM/WMCollectionID ?
-                # in 'WM/WMCollectionID' or WM/WMCollectionGroupID'
-                #
-                # easyFrame = EasyID3(filePath)
-                # logging.debug(type(easyFrame))
-                # logging.debug(easyFrame)
-                # for key in easyFrame.valid_keys:
-                #     try:
-                #         valueArr = easyFrame.get(key)
-                #         for value in valueArr:
-                #             logging.debug("Key: " + key + "Value: " + value)
-                #     except:
-                #         pass
-                pass
-            except:
-                pass
-
-        if not coverArtImage:
-            try:
-                # file_ = OggVorbis(path)
-                # b64_pictures = file_.get("metadata_block_picture", [])
-                # for n, b64_data in enumerate(b64_pictures):
-                #     try:
-                #         data = base64.b64decode(b64_data)
-                #     except (TypeError, ValueError):
-                #         continue
-                #     try:
-                #         picture = Picture(data)
-                #     except FLACError:
-                #         continue
-                pass
-            except:
-                pass
-
-        # read jpg with the same name
-        if not coverArtImage:
-            try:
-                pathFileName, fileExt = os.path.splitext(filePath)
-                imagePath = pathFileName + ".jpg"
-                if os.path.isfile(imagePath):
-                    coverArtImage = wx.Image(imagePath, wx.BITMAP_TYPE_JPEG)
-            except:
-                pass
-
-        # read fist file that is jpg
-        if not coverArtImage:
-            try:
-                fileDir, fileName = os.path.split(filePath)
-                for fileName in os.listdir(fileDir):
-                    if fileName.endswith(".jpg"):
-                        imagePath = os.path.join(fileDir, fileName)
-                        if os.path.isfile(imagePath):
-                            coverArtImage = wx.Image(imagePath, wx.BITMAP_TYPE_JPEG)
-                            break
-            except:
-                pass
-
-        if iswxlog:
-            wx.Log.EnableLogging(enable=True)
-
-    return coverArtImage
-
+def readCoverArt(filePath):
+    logging.debug("readCoverArt(" + str(filePath) + ")")
+    try:
+        data, mime_type = readCoverArtData(filePath)
+    except Exception:
+        return None
+    if not data:
+        return None
+    return CoverArt(bytes(data), mime_type or 'image/jpeg', filePath)

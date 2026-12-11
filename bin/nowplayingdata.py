@@ -31,7 +31,7 @@ from copy import deepcopy
 
 from bin.backgroundassets import resolve_background_reference
 from bin.beamsettings import beamSettings
-from bin.mutagenutils import readCoverArtImage
+from bin.mutagenutils import readCoverArt
 from bin.playedhistory import PlayedHistoryLogger
 from bin.songclass import SongObject, rule_matches
 
@@ -103,7 +103,7 @@ class NowPlayingData:
         # in processData() set to currentRule['RotateBackground'] or defaultMood['RotateBackground']
         self.rotatebackgroundseconds = None
         self.DisplayRows = []
-        self.currentCoverArtImage = None
+        self.currentCoverArt = None
         self.currentCoverArtPath = ""
         self.DisplaySettings = {}
 
@@ -301,7 +301,7 @@ class NowPlayingData:
 
     def _resolve_cover_art_state_for_settings(self, display_settings, display_rows, current_song, force_load=False):
         cover_art_path = ""
-        cover_art_image = None
+        cover_art = None
         should_load_cover_art = bool(force_load)
         for j in range(0, len(display_settings)):
             my_display = display_settings[j]
@@ -315,9 +315,9 @@ class NowPlayingData:
             cover_art_path = current_song.FilePath
 
         if should_load_cover_art and cover_art_path != "":
-            cover_art_image = readCoverArtImage(cover_art_path)
+            cover_art = readCoverArt(cover_art_path)
 
-        return cover_art_path, cover_art_image
+        return cover_art_path, cover_art
 
     def build_display_state_for_mood(self, currentSettings, mood, current_song=None):
         if current_song is None:
@@ -339,7 +339,7 @@ class NowPlayingData:
         )
 
         display_rows = self._build_display_rows_for_settings(display_settings)
-        cover_art_path, cover_art_image = self._resolve_cover_art_state_for_settings(
+        cover_art_path, cover_art = self._resolve_cover_art_state_for_settings(
             display_settings,
             display_rows,
             current_song,
@@ -348,7 +348,7 @@ class NowPlayingData:
         overlay_background_layer = self._resolve_artist_background_layer(
             currentSettings,
             current_song,
-            cover_art_path if cover_art_image is not None else '',
+            cover_art_path if cover_art is not None else '',
         )
         background_layers = {
             'base': base_background_layer,
@@ -369,13 +369,13 @@ class NowPlayingData:
             'rotateBackground': active_background_layer.get('rotate', 'no'),
             'rotateBackgroundSeconds': active_background_layer.get('rotateTimer', 0),
             'coverArtPath': cover_art_path,
-            'coverArtImage': cover_art_image,
+            'coverArt': cover_art,
         }
 
     #
     # Dispatches to the selected module run()
     # gets called by DisplayData.readDataThread()
-    # started by DisplayData.updateData() by startWorker()
+    # started by DisplayData.updateData() via Scheduler.run_in_worker()
     #
     def readData(self, currentSettings):
         logging.debug("Start updating data... " + time.strftime("%H:%M:%S"))
@@ -652,7 +652,7 @@ class NowPlayingData:
         self.RotateBackground = mood_display_state['rotateBackground']
         self.rotatebackgroundseconds = mood_display_state['rotateBackgroundSeconds']
         self.currentCoverArtPath = mood_display_state['coverArtPath']
-        self.currentCoverArtImage = mood_display_state['coverArtImage']
+        self.currentCoverArt = mood_display_state['coverArt']
         self.currentU1DMXcolour = self.currentMood['U1DMXcolour']
         self.currentU2DMXcolour = self.currentMood['U2DMXcolour']
         u1 = beamSettings._Universe1
@@ -683,7 +683,7 @@ class NowPlayingData:
         self.RotateBackground = mood_display_state['rotateBackground']
         self.rotatebackgroundseconds = mood_display_state['rotateBackgroundSeconds']
         self.currentCoverArtPath = mood_display_state['coverArtPath']
-        self.currentCoverArtImage = mood_display_state['coverArtImage']
+        self.currentCoverArt = mood_display_state['coverArt']
 
         logging.debug("...data got filtered: ")
     

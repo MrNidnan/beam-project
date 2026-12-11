@@ -31,7 +31,6 @@ import os
 import platform
 
 import wx
-import wx.lib.delayedresult
 
 from bin.beamsettings import beamSettings
 from bin.beamutils import getBeamHomePath
@@ -52,6 +51,7 @@ from bin.dialogs.messagedialog import ShowMessageDialog
 from bin.dialogs import aboutdialog
 from bin.dialogs.displayframe import DisplayFrame
 from bin.network import BeamNetworkService
+from bin.ui.wx.scheduler import WxScheduler
 
 
 ###################################################################
@@ -68,7 +68,10 @@ class MainFrame(wx.Frame):
         # only required for display
         # self.SetDoubleBuffered(True)
 
-        self.displayData = DisplayData(self)
+        # All timers (here and in DisplayData) go through the scheduler so the
+        # core stays toolkit-neutral.
+        self.scheduler = WxScheduler()
+        self.displayData = DisplayData(self, self.scheduler)
         self.displayFrame = DisplayFrame(self.displayData)
         self.networkService = BeamNetworkService()
         self.networkService.start()
@@ -84,23 +87,13 @@ class MainFrame(wx.Frame):
 
         # start first update (worker) instantly
         self.displayData.updateData()
-        # Initialize and start the timer for further updateData() in main loop
-        self.timer = wx.Timer(self)
-        self.Bind(wx.EVT_TIMER, self.displayData.updateData, self.timer)
-        # pyinstaller TypeError: Timer.Start(): argument 1 has unexpected type 'str'
-        self.timer.Start(beamSettings.getUpdtime())  # Refresh time in ms from config, default 6311
-
-        # faders
-        self.TransitionTimer = wx.Timer(self)
-        self.Bind(wx.EVT_TIMER, self.displayData.transition, self.TransitionTimer)
-        self.RotateBackgroundTimer = wx.Timer(self)
-        self.Bind(wx.EVT_TIMER, self.rotateBackground, self.RotateBackgroundTimer)
+        # Repeat updateData() in the main loop; refresh time in ms from config, default 6311.
+        # (The transition and background-rotation timers live in DisplayData.)
+        self.timer = self.scheduler.repeat(beamSettings.getUpdtime(), self.displayData.updateData)
         # One-shot timer that clears the temporary message when it expires.
-        self.MessageTimer = wx.Timer(self)
-        self.Bind(wx.EVT_TIMER, self.onMessageExpired, self.MessageTimer)
+        self.MessageTimer = self.scheduler.create_timer(self.onMessageExpired)
         # 1s repeating timer to tick the message countdown in the status bar.
-        self.StatusTimer = wx.Timer(self)
-        self.Bind(wx.EVT_TIMER, self.onStatusTick, self.StatusTimer)
+        self.StatusTimer = self.scheduler.create_timer(self.onStatusTick)
 
         # Statusbar
         self.statusbar = self.CreateStatusBar(style=0)
@@ -177,10 +170,6 @@ class MainFrame(wx.Frame):
         ########################## END OF INITIALIZATION #########################
 
 
-    def rotateBackground(self, event=wx.EVT_TIMER):
-        # Starts, stops and executes the rotate-background function.
-        self.displayData.rotateBackground(event)
-
     #
     # Show 'Close dialog
     #
@@ -201,6 +190,7 @@ class MainFrame(wx.Frame):
 
 
     def destroyFrame(self):
+        self.scheduler.stop_all()
         try:
             self._persistDirtySettings()
         except Exception as e:
@@ -315,10 +305,10 @@ class MainFrame(wx.Frame):
 
             # Lightweight one-shot timer to clear the message and refresh once it
             # expires; no busy loop. Draw() also guards on the expiry timestamp.
-            self.MessageTimer.Stop()
-            self.MessageTimer.Start(int(max(1, duration_seconds)) * 1000, oneShot=True)
+            self.MessageTimer.stop()
+            self.MessageTimer.start(int(max(1, duration_seconds)) * 1000, one_shot=True)
             # 1s ticks keep the status-bar countdown current.
-            self.StatusTimer.Start(1000)
+            self.StatusTimer.start(1000)
             self.updateMessageButtonLabel()
             self.updateStatusBar()
         except Exception as e:
@@ -332,8 +322,8 @@ class MainFrame(wx.Frame):
             # Only log a clear/expire event if a message was actually active, so
             # idle button presses or duplicate timer fires do not spam events.
             was_active = self.displayData.isTempMessageActive()
-            self.MessageTimer.Stop()
-            self.StatusTimer.Stop()
+            self.MessageTimer.stop()
+            self.StatusTimer.stop()
             self.displayData.clearTempMessage()
             self.updateMessageButtonLabel()
             self.refreshDisplay(reload_panels=False)
@@ -346,19 +336,19 @@ class MainFrame(wx.Frame):
     #
     # Fired by MessageTimer when the temporary message duration elapses.
     #
-    def onMessageExpired(self, event):
+    def onMessageExpired(self):
         self.clearTempMessage(reason='expired')
 
     #
     # Fired every second while a message is active to update the countdown.
     # Self-heals: stops itself once the message is no longer active.
     #
-    def onStatusTick(self, event):
+    def onStatusTick(self):
         try:
             if self.displayData.isTempMessageActive():
                 self.updateStatusBar()
             else:
-                self.StatusTimer.Stop()
+                self.StatusTimer.stop()
                 self.updateMessageButtonLabel()
                 self.updateStatusBar()
         except Exception as e:

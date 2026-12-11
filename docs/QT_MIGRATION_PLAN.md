@@ -133,6 +133,26 @@ Steps:
 the DMX, background-pipeline and network smoke tests can run without wx
 installed.
 
+**Status: done.** Notes on what landed:
+
+- `bin/core/scheduler.py`: `Scheduler` (`create_timer`, `call_later`,
+  `repeat`, `call_on_ui_thread`, `run_in_worker`) and `ManualScheduler` for
+  headless tests. `run_in_worker` uses a daemon thread per call, like
+  `wx.lib.delayedresult` did, rather than a `ThreadPoolExecutor`: pool
+  workers are joined at exit, so a hung player read would block closing Beam.
+- `bin/ui/wx/`: `scheduler.py` (`WxScheduler`), `fonts.py` (font name →
+  wx constant), `images.py` (cover-art/background decoding),
+  `windowutils.py` (`keepWindowOnScreen`, `normalizeMacControlHeight`).
+- `DisplayData(mainFrame, scheduler)` owns the transition and
+  background-rotation timers; it keeps only the path of the legacy fallback
+  background, and the panel decodes it.
+- Cover art: `mutagenutils.readCoverArt()` returns `CoverArt(data, mime,
+  source_path)`; `currentCoverArtImage` is now `currentCoverArt`.
+- `bin/mainframe.py` is still the wx main window and is excluded from the
+  no-toolkit test until it moves under `bin/ui/wx/` in Phase 5.
+- New smoke tests: `smoke_core_no_toolkit.py`, `smoke_display_transitions.py`
+  (transitions and the player-read worker run headless via `ManualScheduler`).
+
 ### Phase 2 — Toolkit-neutral render model (medium, ships in wx)
 
 1. Define `RenderFrame` in `bin/core/render_model.py`.

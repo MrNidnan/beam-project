@@ -30,24 +30,11 @@ import os
 import time
 from copy import deepcopy
 
-import wx
-import wx.lib.delayedresult
-
 from bin.backgroundassets import resolve_background_reference
 from bin.beamsettings import beamSettings
 from bin.beamutils import formatMemoryUsageMb, getProcessMemoryUsageBytes
 from bin.nowplayingdata import NowPlayingData
 from random import randint
-
-from bin.dialogs.preferencespanels.basicsettingspanel import BasicSettingsPanel
-from bin.dialogs.preferencespanels.defaultlayoutpanel import DefaultLayoutPanel
-from bin.dialogs.preferencespanels.moodspanel import MoodsPanel
-from bin.dialogs.preferencespanels.rulespanel import RulesPanel
-from bin.dialogs.preferencespanels.tagspreviewpanel import TagsPreviewPanel
-
-from bin.dialogs.helpdialog import HelpDialog
-from bin.dialogs import aboutdialog
-# from bin.dialogs.displayframe import DisplayPanel
 
 
 ###################################################################
@@ -67,10 +54,16 @@ class DisplayData():
         if logging.getLogger().isEnabledFor(logging.DEBUG):
             logging.debug(message, *args)
 
-    def __init__(self, mainFrame):
+    def __init__(self, mainFrame, scheduler):
 
         # !!! callback to be removed
         self.mainFrame = mainFrame
+
+        # Timers and worker threads come from a toolkit-neutral scheduler
+        # (bin/core/scheduler.py) so this module never imports a GUI toolkit.
+        self.scheduler = scheduler
+        self.transitionTimer = scheduler.create_timer(self.transition)
+        self.rotateBackgroundTimer = scheduler.create_timer(self.rotateBackground)
 
         # Data from player
         self.nowPlayingData = NowPlayingData()
@@ -91,9 +84,9 @@ class DisplayData():
         self.previousMoodName = ""
         self.currentMoodName = ""
 
-        # self.backgroundImage = wx.EmptyBitmap(800,600)
-        self._legacyBackgroundBitmap = wx.Bitmap(800,600)
-        # self.SetBackgroundColour(wx.BLACK)
+        # Path of the legacy fallback background image (resolved by
+        # _load_background). The UI decodes it; None draws a blank background.
+        self._legacyBackgroundImagePath = None
         # Legacy compatibility data is exposed through derived accessors only.
         self.backgroundLayers = {
             'base': {},
@@ -103,7 +96,6 @@ class DisplayData():
             'base': {},
             'overlay': {},
         }
-        self.BackgroundImageWidth, self.BackgroundImageHeight = self._legacyBackgroundBitmap.GetSize()
         # "no", "linear", "random"
         # ??? wird wo gesetzt und gespeichert
         self.RotateBackground = 'no'
@@ -180,13 +172,8 @@ class DisplayData():
     def hasLegacyBackgroundPath(self):
         return bool(self.getLegacyBackgroundPath())
 
-    def getLegacyBackgroundBitmap(self):
-        legacy_background_bitmap = getattr(self, '_legacyBackgroundBitmap', None)
-        return legacy_background_bitmap
-
-    def _set_legacy_background_bitmap(self, bitmap):
-        self._legacyBackgroundBitmap = bitmap
-        self.BackgroundImageWidth, self.BackgroundImageHeight = bitmap.GetSize()
+    def getLegacyBackgroundImagePath(self):
+        return getattr(self, '_legacyBackgroundImagePath', None)
 
     def _get_effective_transition_layer_state(self):
         active_layer_name = self._get_active_background_layer_name()
@@ -288,45 +275,16 @@ class DisplayData():
             return
 
         previous_path = self.modifiedBitmap if isinstance(getattr(self, 'modifiedBitmap', None), str) else DisplayData.getLegacyBackgroundPath(self)
-        previous_size = None
-        previous_background_bitmap = DisplayData.getLegacyBackgroundBitmap(self)
-        if previous_background_bitmap is not None:
-            try:
-                previous_size = previous_background_bitmap.GetSize()
-            except Exception:
-                previous_size = None
 
-        DisplayData._log_background_debug(
-            self,
-            "DisplayData background load start: source=%s resolved=%s previous=%s previousSize=%s memory=%s",
-            background_source,
-            resolved_path,
-            previous_path,
-            previous_size,
-            formatMemoryUsageMb(getProcessMemoryUsageBytes()),
-        )
-
-        log_silencer = wx.LogNull()
-        try:
-            previous_background_image = previous_background_bitmap
-            DisplayData._set_legacy_background_bitmap(self, wx.Bitmap(resolved_path))
-        finally:
-            del log_silencer
-        if previous_background_image is not None:
-            DisplayData._log_background_debug(
-                self,
-                "DisplayData background bitmap reference released: previous=%s memory=%s",
-                previous_path,
-                formatMemoryUsageMb(getProcessMemoryUsageBytes()),
-            )
-            del previous_background_image
+        # Only the path is kept here; the UI decodes the image when it draws it.
+        self._legacyBackgroundImagePath = resolved_path
         self.modifiedBitmap = resolved_path
         DisplayData._log_background_debug(
             self,
-            "DisplayData background load complete: current=%s size=%sx%s memory=%s",
+            "DisplayData background load complete: source=%s current=%s previous=%s memory=%s",
+            background_source,
             resolved_path,
-            self.BackgroundImageWidth,
-            self.BackgroundImageHeight,
+            previous_path,
             formatMemoryUsageMb(getProcessMemoryUsageBytes()),
         )
 
@@ -460,10 +418,10 @@ class DisplayData():
     def _update_background_rotation_timer(self):
         next_delay_ms = self._get_next_rotation_delay_ms()
         if next_delay_ms is None:
-            self.mainFrame.RotateBackgroundTimer.Stop()
+            self.rotateBackgroundTimer.stop()
             return
 
-        self.mainFrame.RotateBackgroundTimer.Start(next_delay_ms, oneShot=True)
+        self.rotateBackgroundTimer.start(next_delay_ms, one_shot=True)
 
     def _advance_background_layer(self, layer_name):
         layer_state = self._backgroundLayerState.get(layer_name, {})
@@ -510,7 +468,7 @@ class DisplayData():
 
     # Copy display data from nowplayingdata
     # gets continously called by a timer in MainFrame.__init__()
-    def updateData(self, event=wx.EVT_TIMER):
+    def updateData(self):
         try:
             # copy playing data to current
             # ??? and below again
@@ -520,7 +478,7 @@ class DisplayData():
             # active (expired) timed mood.
             if not self.nowPlayingData.isDisplayTimeExpired():
                 self.currentDisplayRows = self.nowPlayingData.DisplayRows
-                self.currentCoverArtImage = self.nowPlayingData.currentCoverArtImage
+                self.currentCoverArt = self.nowPlayingData.currentCoverArt
             self.currentPlaybackStatus = self.nowPlayingData.StatusMessage
             self.previousPlaybackStatus = self.nowPlayingData.PreviousPlaybackStatus
 
@@ -528,7 +486,7 @@ class DisplayData():
                 self.currentlyUpdating = True
                 # asynchronous transmission of data from a worker thread to the main thread
                 # calls readDataThread() in separate thread and then getDataFinished()
-                wx.lib.delayedresult.startWorker(self.getDataFinished, self.readDataThread)
+                self.scheduler.run_in_worker(self.readDataThread, self.getDataFinished)
             # ??? Why resets updateDate it's own timer
             # It will create a new one, indeed
             # self.updateDataTimer()  # Reset the timer
@@ -552,7 +510,7 @@ class DisplayData():
     # and in case process that
     # in the MainThread
     #
-    def getDataFinished(self, result):
+    def getDataFinished(self):
         try:
             self.currentlyUpdating = False
             # playlistChabnged set by NowPlayingData.readData()
@@ -609,7 +567,7 @@ class DisplayData():
         self.currentMoodName = expired_display_state['currentMoodName']
         self.currentDisplaySettings = expired_display_state['displaySettings']
         self.currentDisplayRows = expired_display_state['displayRows']
-        self.currentCoverArtImage = expired_display_state['coverArtImage']
+        self.currentCoverArt = expired_display_state['coverArt']
         self.backgroundLayers = self._apply_keep_existing_background(expired_display_state['backgroundLayers'])
         self._refresh_background_layer_state()
 
@@ -629,7 +587,7 @@ class DisplayData():
     #
     def processData(self):
         try:
-            wx.lib.delayedresult.startWorker(self.__updateMood, self.processDataThread)
+            self.scheduler.run_in_worker(self.processDataThread, self.__updateMood)
         except Exception as e:
             logging.error(e, exc_info=True)
             pass
@@ -644,7 +602,7 @@ class DisplayData():
 
     def _apply_processed_mood_state(self):
         self.currentDisplayRows = self.nowPlayingData.DisplayRows
-        self.currentCoverArtImage = self.nowPlayingData.currentCoverArtImage
+        self.currentCoverArt = self.nowPlayingData.currentCoverArt
         self.currentPlaybackStatus = self.nowPlayingData.StatusMessage
 
         self.previousMoodName = deepcopy(self.currentMoodName)
@@ -728,7 +686,7 @@ class DisplayData():
     # After processing data
     # update the mood
     # and refresh the display
-    def __updateMood(self, result):
+    def __updateMood(self):
         try:
             self._apply_current_display_state()
             self.mainFrame.refreshDisplay()
@@ -754,7 +712,7 @@ class DisplayData():
         if TransitionType == 'MoodChange':
             # LOAD NEW SETTINGS FOR NEW MOOD
             # Stop RotateBackground timer if it is running
-            self.mainFrame.RotateBackgroundTimer.Stop()
+            self.rotateBackgroundTimer.stop()
             # Select Mood transition and start changing
             if beamSettings.getMoodTransition() == 'Fade directly':
                 self.currentTransition = 'FadeDirect'
@@ -791,7 +749,7 @@ class DisplayData():
 
         # Cancel any in-flight fade so two transitions cannot drive the timer
         # at once and leave channel/alpha state half-applied.
-        self.mainFrame.TransitionTimer.Stop()
+        self.transitionTimer.stop()
 
         # MoodTransitionSpeed is the total fade duration in ms (slider 500..5000).
         # Run the timer at a fixed frame rate and derive the per-frame step from
@@ -828,7 +786,7 @@ class DisplayData():
             self.textAlpha = float(0.0)
 
             # start the timer for the transition
-            self.mainFrame.TransitionTimer.Start(self.transitionSpeed)
+            self.transitionTimer.start(self.transitionSpeed)
             return
 
         # FADE TO BLACK
@@ -844,7 +802,7 @@ class DisplayData():
                 self.blue = float(1.0)
                 self.alpha = float(1.0)
                 # Fade out
-                self.mainFrame.TransitionTimer.Start(self.transitionSpeed)
+                self.transitionTimer.start(self.transitionSpeed)
 
             else:
                 # We are at full black: reveal the new mood's background that was
@@ -865,7 +823,7 @@ class DisplayData():
                 self.blue = float(0.0)
                 self.alpha = float(1.0)
 
-                self.mainFrame.TransitionTimer.Start(self.transitionSpeed)
+                self.transitionTimer.start(self.transitionSpeed)
                 return
 
         else:
@@ -907,7 +865,7 @@ class DisplayData():
     ########################################################
     # TIMER - USED for Fade directly and Fade to black
     ########################################################
-    def transition(self, event):
+    def transition(self):
         if self.currentTransition == 'FadeDirect':
             self.FadeImage()
             return
@@ -925,7 +883,7 @@ class DisplayData():
         self.alpha += self.delta
         if self.alpha >= 1:
             self.alpha = 1.0
-            self.mainFrame.TransitionTimer.Stop()
+            self.transitionTimer.stop()
             self.RotateBackgroundTrigger = False
         # Text opacity tracks the background fade-in, but ramps faster so it
         # becomes legible quickly instead of feeling sluggish.
@@ -952,7 +910,7 @@ class DisplayData():
             self.blue = float(0.0)
             self.textAlpha = float(0.0)
             self.direction = 'in'  # Change fading direction
-            self.mainFrame.TransitionTimer.Stop()
+            self.transitionTimer.stop()
             self.mainFrame.refreshDisplay()
 
             self.FadeDirection = 'In'
@@ -976,12 +934,12 @@ class DisplayData():
             self.blue = float(1.0)
             self.textAlpha = float(1.0)
             self.FadeDirection = 'Out'
-            self.mainFrame.TransitionTimer.Stop()
+            self.transitionTimer.stop()
             self.mainFrame.refreshDisplay()
 
     #
     # Gets triggered by a timer event in MainFrame
-    def rotateBackground(self, event=wx.EVT_TIMER):
+    def rotateBackground(self):
         rotated_any_layer = False
         now = time.time()
         for layer_name in ('base', 'overlay'):

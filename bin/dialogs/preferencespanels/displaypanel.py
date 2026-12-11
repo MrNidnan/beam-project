@@ -34,7 +34,9 @@ import wx.html
 from bin import textfit
 from bin.beamsettings import beamSettings
 from bin.beamutils import formatMemoryUsageMb, getProcessMemoryUsageBytes
-from bin.mutagenutils import readCoverArtImage
+from bin.mutagenutils import readCoverArt
+from bin.ui.wx.fonts import font_style, font_weight
+from bin.ui.wx.images import cover_art_to_image, load_bitmap_cached
 
 
 #
@@ -166,11 +168,25 @@ class DisplayPanel(wx.Panel):
         overlay_layer = background_layers.get('overlay') or {}
         return base_layer, overlay_layer
 
+    # Blank stand-in drawn when no legacy background image is loaded, as the
+    # core used to hold a wx.Bitmap(800, 600) for this.
+    _empty_legacy_background_bitmap = None
+
     def _get_legacy_background_bitmap(self):
-        legacy_background_bitmap_getter = getattr(self.displayData, 'getLegacyBackgroundBitmap', None)
-        if callable(legacy_background_bitmap_getter):
-            return legacy_background_bitmap_getter()
-        return getattr(self.displayData, '_legacyBackgroundBitmap', None)
+        # The core keeps only the path of the legacy fallback background; decode
+        # it here (shared cache, so preview and display decode it once).
+        image_path_getter = getattr(self.displayData, 'getLegacyBackgroundImagePath', None)
+        image_path = image_path_getter() if callable(image_path_getter) else None
+        bitmap = load_bitmap_cached(image_path) if image_path else None
+        if bitmap is not None:
+            return bitmap
+        if DisplayPanel._empty_legacy_background_bitmap is None:
+            DisplayPanel._empty_legacy_background_bitmap = wx.Bitmap(800, 600)
+        return DisplayPanel._empty_legacy_background_bitmap
+
+    def _get_cover_art_image(self):
+        # The core holds encoded cover-art bytes; decode once per song (cached).
+        return cover_art_to_image(getattr(self.displayData, 'currentCoverArt', None))
 
     def _get_layer_draw_path(self, layer):
         if str(layer.get('kind', '')).lower() == 'color':
@@ -417,10 +433,10 @@ class DisplayPanel(wx.Panel):
                 overlay_source_image = None
                 overlay_cache_source_key = None
                 if str(overlay_layer.get('kind', '')).lower() == 'coverart':
-                    overlay_source_image = self.displayData.currentCoverArtImage
+                    overlay_source_image = self._get_cover_art_image()
                     overlay_cache_source_key = overlay_layer.get('sourcePath', '') or overlay_layer.get('reference', 'coverArt:current')
                     if overlay_source_image is None and overlay_source_path:
-                        overlay_source_image = readCoverArtImage(overlay_source_path)
+                        overlay_source_image = cover_art_to_image(readCoverArt(overlay_source_path))
                 overlay_bitmap = self._get_scaled_background_bitmap(
                     overlay_source_path,
                     cliWidth,
@@ -485,7 +501,7 @@ class DisplayPanel(wx.Panel):
         return isinstance(dc, gcdc_type)
 
     def _get_cover_art_bitmap(self, size):
-        source_image = self.displayData.currentCoverArtImage
+        source_image = self._get_cover_art_image()
         if not source_image:
             return None
 
@@ -587,7 +603,7 @@ class DisplayPanel(wx.Panel):
         verticalPosition = int(Settings['Position'][0] * cliHeight / 100)
 
         # Calculate aspect-ratio-preserving dimensions for alignment
-        source_image = self.displayData.currentCoverArtImage
+        source_image = self._get_cover_art_image()
         if source_image:
             img_w, img_h = source_image.GetWidth(), source_image.GetHeight()
             scale = min(float(size) / img_w, float(size) / img_h)
@@ -605,7 +621,7 @@ class DisplayPanel(wx.Panel):
         else:
             raise Exception("Unknown alignment" + Settings['Alignment'])
 
-        if self.displayData.currentCoverArtImage:
+        if source_image:
             # Cover art fades with the text during a transition: hidden while the
             # screen darkens (textAlpha == 0 in the fade-to-black "out" phase) and
             # ramped back in alongside the text. Apply the opacity through the
@@ -631,7 +647,7 @@ class DisplayPanel(wx.Panel):
                 self._draw_cover_art_outline(dc, horizontalPosition, verticalPosition, new_w, new_h)
             except Exception:
                 try:
-                    fallback_image = self.displayData.currentCoverArtImage.Scale(new_w, new_h, wx.IMAGE_QUALITY_HIGH)
+                    fallback_image = source_image.Scale(new_w, new_h, wx.IMAGE_QUALITY_HIGH)
                     dc.DrawBitmap(wx.Bitmap(fallback_image), int(horizontalPosition), int(verticalPosition), True)
                 except Exception:
                     pass
@@ -668,15 +684,15 @@ class DisplayPanel(wx.Panel):
         try:
             return wx.Font(size_px,
                            wx.ROMAN,
-                           beamSettings.FontStyleDictionary[settings['Style']],
-                           beamSettings.FontWeightDictionary[settings['Weight']],
+                           font_style(settings['Style']),
+                           font_weight(settings['Weight']),
                            False,
                            settings['Font'])
         except:
             return wx.Font(size_px,
                            wx.ROMAN,
-                           beamSettings.FontStyleDictionary[settings['Style']],
-                           beamSettings.FontWeightDictionary[settings['Weight']],
+                           font_style(settings['Style']),
+                           font_weight(settings['Weight']),
                            False,
                            "Liberation Sans")
 

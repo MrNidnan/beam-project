@@ -282,10 +282,42 @@ def test_nowplaying_background_layers_and_snapshot(temp_root):
     assert 'overlay' in snapshot['background']
 
 
+def test_display_data_legacy_background_path():
+    # DisplayData is toolkit-free: loading the legacy fallback background only
+    # resolves and records the image path; the UI decodes it when drawing.
+    from bin.displaydata import DisplayData
+
+    fake_loader = SimpleNamespace(
+        _backgroundLayerState={
+            'base': {
+                'available': True,
+                'sourcePath': 'asset:user/backgrounds/moods/test.png',
+                'currentPath': 'C:/managed/layered-background.png',
+                'rotate': 'no',
+                'rotateTimer': 0,
+            },
+            'overlay': {},
+        },
+        backgroundLayers={'base': {}, 'overlay': {}},
+        _get_active_background_layer_name=lambda: 'base',
+        RotateBackground='no',
+        _legacyBackgroundImagePath=None,
+        modifiedBitmap=None,
+        _resolve_background_path=lambda path, prefer_random=False: 'C:/managed/background.png',
+    )
+
+    effective_background_path = DisplayData.getEffectiveTransitionBackgroundPath(fake_loader)
+    assert effective_background_path == 'C:/managed/layered-background.png'
+    assert DisplayData.shouldUseLegacyBackgroundFallback(fake_loader) is False
+
+    DisplayData._load_background(fake_loader)
+    assert DisplayData.getLegacyBackgroundImagePath(fake_loader) == 'C:/managed/background.png'
+    assert fake_loader.modifiedBitmap == 'C:/managed/background.png'
+
+
 def test_png_warning_suppressed_image_loading():
     import wx
 
-    from bin.displaydata import DisplayData
     from bin.dialogs.preferencespanels.displaypanel import DisplayPanel
 
     log_calls = []
@@ -335,27 +367,6 @@ def test_png_warning_suppressed_image_loading():
         _background_bitmap_cache_limit=8,
         displayData=fake_display,
     )
-    fake_loader = SimpleNamespace(
-        _backgroundLayerState={
-            'base': {
-                'available': True,
-                'sourcePath': 'asset:user/backgrounds/moods/test.png',
-                'currentPath': 'C:/managed/layered-background.png',
-                'rotate': 'no',
-                'rotateTimer': 0,
-            },
-            'overlay': {},
-        },
-        backgroundLayers={'base': {}, 'overlay': {}},
-        _get_active_background_layer_name=lambda: 'base',
-        RotateBackground='no',
-        _legacyBackgroundBitmap=None,
-        modifiedBitmap=None,
-        BackgroundImageWidth=0,
-        BackgroundImageHeight=0,
-        _resolve_background_path=lambda path, prefer_random=False: 'C:/managed/background.png',
-    )
-
     with patch.object(wx, 'LogNull', FakeLogNull), \
          patch.object(wx, 'Image', FakeImage), \
          patch.object(wx, 'Bitmap', FakeBitmap):
@@ -400,18 +411,6 @@ def test_png_warning_suppressed_image_loading():
             },
         )
         assert layer_draw_path == 'C:/managed/layer-current.png'
-
-        effective_background_path = DisplayData.getEffectiveTransitionBackgroundPath(fake_loader)
-        assert effective_background_path == 'C:/managed/layered-background.png'
-        assert DisplayData.shouldUseLegacyBackgroundFallback(fake_loader) is False
-
-        log_count_before_display_load = len(log_calls)
-        DisplayData._load_background(fake_loader)
-        assert fake_loader._legacyBackgroundBitmap.source == 'C:/managed/background.png'
-        assert fake_loader.modifiedBitmap == 'C:/managed/background.png'
-        assert fake_loader.BackgroundImageWidth == 64
-        assert fake_loader.BackgroundImageHeight == 64
-        assert len(log_calls) == log_count_before_display_load + 1
 
 
 def test_beamsettings_background_migration():
@@ -681,10 +680,18 @@ def main():
     test_background_asset_roundtrip(temp_home)
     test_beamsettings_background_migration()
     test_nowplaying_background_layers_and_snapshot(temp_home)
-    test_png_warning_suppressed_image_loading()
+    test_display_data_legacy_background_path()
     test_readability_background_mode(temp_home)
-    test_readability_blur_dim_mapping_and_cache()
     test_keep_existing_inherits_previous_background()
+
+    # The wx DisplayPanel checks need wxPython; the core checks above do not.
+    try:
+        import wx  # noqa: F401
+    except ImportError:
+        print('wxPython not installed: wx DisplayPanel checks not run')
+    else:
+        test_png_warning_suppressed_image_loading()
+        test_readability_blur_dim_mapping_and_cache()
     print('Background pipeline smoke test passed')
 
 

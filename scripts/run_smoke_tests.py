@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SMOKE_SCRIPTS = {
     'windows': [
         'scripts/smoke_imports.py',
+        'scripts/smoke_core_no_toolkit.py',
+        'scripts/smoke_display_transitions.py',
         'scripts/smoke_text_fitting.py',
         'scripts/smoke_virtualdj.py',
         'scripts/smoke_foobar.py',
@@ -25,6 +27,8 @@ SMOKE_SCRIPTS = {
     ],
     'linux': [
         'scripts/smoke_imports.py',
+        'scripts/smoke_core_no_toolkit.py',
+        'scripts/smoke_display_transitions.py',
         'scripts/smoke_text_fitting.py',
         'scripts/smoke_mixxx.py',
         'scripts/smoke_icecast.py',

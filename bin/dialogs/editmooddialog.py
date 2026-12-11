@@ -31,7 +31,7 @@ import os
 import platform
 
 from bin.backgroundassets import import_background_asset, resolve_background_reference, to_persisted_background_reference
-from bin.beamutils import normalizeMacControlHeight
+from bin.ui.wx.windowutils import normalizeMacControlHeight
 from bin.DMX import dmxmodule
 from bin.beamsettings import beamSettings
 from bin.dialogs.editlayoutitemdialog import EditLayoutItemDialog

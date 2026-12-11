@@ -32,7 +32,7 @@ import ast
 import wx, wx.html
 from copy import deepcopy
 from bin.beamsettings import beamSettings
-from bin.beamutils import keepWindowOnScreen
+from bin.ui.wx.windowutils import keepWindowOnScreen
 
 
 

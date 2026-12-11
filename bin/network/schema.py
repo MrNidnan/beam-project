@@ -176,11 +176,11 @@ def snapshot_from_display_data(display_data, beam_settings):
         'nextTandaSong': song_to_dict(now_playing.nextTandaSong),
         'displayTimer': now_playing.playlistchangetime,
         'coverArt': {
-            'available': now_playing.currentCoverArtImage is not None,
+            'available': now_playing.currentCoverArt is not None,
             'url': '/media/cover-art/current',
             'sourcePath': getattr(now_playing, 'currentCoverArtPath', '') or '',
         },
-        'coverArtAvailable': now_playing.currentCoverArtImage is not None,
+        'coverArtAvailable': now_playing.currentCoverArt is not None,
         'coverArtStyle': cover_art_style_to_dict(beam_settings),
     }
 
