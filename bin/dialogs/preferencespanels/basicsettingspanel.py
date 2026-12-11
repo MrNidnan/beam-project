@@ -196,7 +196,7 @@ class BasicSettingsPanel(wx.Panel):
             icecast_grid,
             "Listen port",
             lambda parent: self._build_spin_field(parent, self.BeamSettings.getIcecastPort(), self.OnIcecastPortChanged, minimum=1, maximum=65535),
-            helper_text="Port Beam listens on for Traktor/Icecast stream metadata (HTTP SOURCE). Default: 8000. Restart Beam after changing.",
+            helper_text="Port Beam listens on for Traktor/Icecast stream metadata (HTTP SOURCE). Default: 8000. A new port is picked up within one refresh interval.",
         )
         _, _, self.IcecastTestButton = self._add_section_row(
             self.icecastSection,

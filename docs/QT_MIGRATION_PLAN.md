@@ -568,10 +568,10 @@ their detail forms.
 
 - [ ] This section reviewed and agreed (the page layout and the save
       behaviour are the decisions that matter).
-- [ ] `bin/core/settings_schema.py` covers the Player, Sharing & history and
+- [x] `bin/core/settings_schema.py` covers the Player, Sharing & history and
       Advanced pages, with a round-trip test: load, edit, dump, and the
       unchanged keys stay byte-identical.
-- [ ] Core: one listener-apply transaction (stop, wait for the socket to
+- [x] Core: one listener-apply transaction (stop, wait for the socket to
       close, bind, roll back on failure), used by the network service and
       the Icecast module. Smoke test: apply the same port repeatedly, switch
       ports back and forth, apply a port that is in use. No leaked sockets,
@@ -582,6 +582,73 @@ their detail forms.
 
 **Exit:** design agreed; the schema and its round-trip test merged; Phases
 5–6 below reference this section.
+
+**Status (code deliverables implemented; design review pending):**
+
+- `bin/core/settings_schema.py` describes 33 fields across four pages:
+  Player, Sharing & history, Display options and Troubleshooting.
+  - Each field has its JSON path, stored encoding, range or choices,
+    label, help, unit, visibility rule and apply mode (`live` or `staged`).
+  - `read`/`validate`/`write` convert between the values a form shows and
+    the stored values. Booleans stay `'True'`/`'False'`; corner radius and
+    feather stay `'auto'` or an int.
+  - `SettingsAccess` writes live fields and marks the settings dirty only
+    when a value really changes.
+  - `StagedGroup` holds the edits for the network display or the Icecast
+    listener until Apply, with `has_changes`, `revert` and `commit`. Staged
+    fields cannot be written live.
+- `scripts/smoke_settings_schema.py`:
+  - every field addresses a key in the default config;
+  - reading and writing back every field keeps the file byte-identical;
+  - for every field, a schema write produces exactly the JSON of the
+    `BeamSettings` setter the wx UI calls, and touches only that key (a
+    deliberately broken field fails it);
+  - it also checks visibility, validation messages, dirty tracking and
+    staged groups.
+- `bin/core/listeners.py` holds `apply_listener`, the transaction:
+  1. validate;
+  2. if the requested listener is already running, do nothing;
+  3. stop, then wait until the port is released;
+  4. bind the new listener;
+  5. if the bind fails, restart the previous listener and return the error;
+  6. commit the settings only after a successful bind.
+
+  It also has `describe_bind_error` ("Port 8765 is in use by another
+  program.") and a port probe that uses `SO_EXCLUSIVEADDRUSE` on Windows.
+- `BeamNetworkService`:
+  - `start_and_wait` binds synchronously and reports the error;
+  - `stop()` returns whether the port was released;
+  - new `active_listener()`, `configured_listener()`, `client_count()` and
+    `apply_config(config, commit)`;
+  - a failed bind logs one line, not a traceback.
+- `icecastmodule`:
+  - a lock shared by `run()` (the read thread) and `apply_port(port,
+    commit)`;
+  - while the listener runs, Apply moves it or rolls it back; while it is
+    idle, the port is only checked and saved;
+  - fixed a race: `run()` could hold a port it read before the commit and
+    rebind the old port (a test fails if this fix is removed).
+- **wx now uses the transaction.**
+  - The Apply button (and the enable toggle) in `applyNetworkServiceState`
+    call it.
+  - On failure the previous listener keeps running, the settings and the
+    panel are reset to it, and a message box explains why.
+  - A failure during a profile switch is only logged. The settings are not
+    rewritten, so one profile's port never leaks into another.
+  - The Icecast help text no longer says "Restart Beam" (the listener
+    already rebinds within one refresh).
+- `scripts/smoke_listener_apply.py`, run on the real listeners:
+  - same port re-applied 5×, forced re-apply 3×, ports switched back and
+    forth 8× (network display) and 6× (Icecast);
+  - no file descriptors leaked;
+  - a busy port and an invalid host each fail with a message, keep the old
+    listener serving and leave the settings untouched;
+  - disabling releases the port.
+
+  Both new tests are in `run_smoke_tests.py` for Linux and Windows.
+- Known: `smoke_network_display_port.py` is flaky on macOS because its probe
+  binds without `SO_REUSEADDR` and hits TIME_WAIT. It fails on HEAD as well,
+  which is why it skips macOS.
 
 ### Phase 5 — Main window and small dialogs (medium)
 

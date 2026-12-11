@@ -84,6 +84,14 @@ class BeamSettings:
     def getDMXdeviceList(self):
         return self._dmxDefinitions.getDeviceList()
 
+    def getConfigData(self):
+        """The live settings dict (used by bin/core/settings_schema.py)."""
+        return self._beamConfigData
+
+    def getModuleNames(self):
+        """Media player modules available on this OS."""
+        return list(getattr(self, '_moduleNames', []))
+
     def getSelectedModuleName(self):
         return self._beamConfigData['Module']
 

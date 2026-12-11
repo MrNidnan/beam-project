@@ -437,26 +437,38 @@ class MainFrame(wx.Frame):
             logging.error(e, exc_info=True)
 
     #
-    # Apply the current "Enable network display" setting to the running service.
-    # Stop first, then (re)start if enabled, so this also handles host/port
-    # changes by rebinding. Safe to call repeatedly; start()/stop() are guarded.
+    # Apply the network display settings to the running service as one
+    # transaction (bin/core/listeners.py): stop, wait for the port to be
+    # released, bind the new address, and roll back to the previous listener if
+    # the bind fails. The wx fields write host/port to the settings as they are
+    # typed, so on failure the settings are put back to what is running and the
+    # panel is reloaded, keeping the saved profile in step with the listener.
     #
     def applyNetworkServiceState(self, reason=None):
         try:
             if reason:
                 logging.info('Applying network display changes (%s).', reason)
-            self.networkService.stop()
-            if beamSettings.getNetworkServiceEnabled():
-                self.networkService.start()
-                self.networkService.publish_display_state(self.displayData)
-                if reason:
-                    logging.info(
-                        'Network display active on http://%s:%s',
-                        beamSettings.getNetworkServiceHost(),
-                        beamSettings.getNetworkServicePort(),
-                    )
-            elif reason:
-                logging.info('Network display disabled after apply.')
+            previous = self.networkService.active_listener()
+            requested = self.networkService.configured_listener()
+            result = self.networkService.apply_config(requested, commit=lambda config: None)
+            if result.ok:
+                if result.active is not None:
+                    self.networkService.publish_display_state(self.displayData)
+                logging.info('Network display: %s', result.message)
+            elif reason == 'profile switch':
+                # Never write one profile's address into another (the old port
+                # drift bug): keep the switched-to profile's values as stored.
+                logging.error('Network display could not start for this profile: %s', result.message)
+            else:
+                logging.error('Network display apply failed: %s', result.message)
+                restore = result.active or previous
+                if restore is not None:
+                    beamSettings.setNetworkServiceHost(restore.host)
+                    beamSettings.setNetworkServicePort(restore.port)
+                else:
+                    beamSettings.setNetworkServiceEnabled(False)
+                self.reloadPreferencesPanels()
+                wx.MessageBox(result.message, 'Network display', wx.OK | wx.ICON_WARNING)
             self.updateStatusBar()
         except Exception as e:
             logging.error(e, exc_info=True)

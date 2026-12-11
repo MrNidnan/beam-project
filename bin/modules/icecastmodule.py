@@ -2,7 +2,12 @@ import threading
 import logging
 import socketserver
 
+from bin.core.listeners import ApplyResult, ListenerConfig, apply_listener, check_port_available, describe_bind_error, validate_listener_config
 from bin.songclass import SongObject
+
+# Guards the listener: run() (Beam's read thread) and apply_port() (a settings
+# worker) may both start or stop it.
+_listener_lock = threading.RLock()
 
 # traktor_nowplaying (and its bundled bottle.py) can fail to import - e.g. on
 # Python 3.13+ where the stdlib `cgi` module it depends on was removed (PEP 594,
@@ -72,6 +77,7 @@ def _start_listener(port):
 
 
 def _stop_listener():
+    stopped = True
     if run.icecastServer is not None:
         try:
             # shutdown() must be called from another thread than serve_forever;
@@ -80,13 +86,74 @@ def _stop_listener():
             run.icecastServer.server_close()
         except Exception as e:
             logging.error(e, exc_info=True)
+            stopped = False
 
     if run.icecastThread is not None:
         run.icecastThread.join(timeout=5)
+        if run.icecastThread.is_alive():
+            stopped = False
 
     run.icecastServer = None
     run.icecastThread = None
     run.icecastPort = None
+    return stopped
+
+
+def active_listener():
+    """ListenerConfig of the running listener, or None."""
+    with _listener_lock:
+        if run.icecastServer is None:
+            return None
+        return ListenerConfig(True, '', run.icecastPort)
+
+
+def _start_and_report(config):
+    if create_request_handler is None:
+        return 'Icecast support is unavailable: {0}'.format(_LISTENER_IMPORT_ERROR)
+    try:
+        _start_listener(int(config.port))
+        return None
+    except Exception as error:
+        _stop_listener()
+        message = describe_bind_error(error, config)
+        logging.error('icecastmodule: could not start listener: %s', message)
+        return message
+
+
+def apply_port(port, commit):
+    """Apply a new listener port as one transaction (bin/core/listeners.py).
+
+    If the listener runs (Icecast is the selected player), it moves to the new
+    port, or stays on the old one if the new port cannot be bound. If it does
+    not run, the port is only checked and saved; run() binds it later.
+    `commit(port)` writes the setting, only on success. Blocking: call from a
+    worker thread.
+    """
+    new_config = ListenerConfig(True, '', port)
+    with _listener_lock:
+        active = active_listener()
+        if active is None:
+            errors = validate_listener_config(new_config)
+            error = errors[0] if errors else check_port_available(new_config.normalized())
+            if error is not None:
+                return ApplyResult(False, error, None)
+            port_number = int(port)
+            commit(port_number)
+            return ApplyResult(True, 'Saved. Beam listens on port {0} when Icecast is the selected player.'.format(port_number), None)
+
+        def commit_port(config):
+            # run() may already hold a port read from the settings before this
+            # commit; make it use the applied port until it sees the new value.
+            run.appliedPort = int(config.port)
+            commit(int(config.port))
+
+        return apply_listener(
+            new_config,
+            active,
+            start=_start_and_report,
+            stop=_stop_listener,
+            commit=commit_port,
+        )
 
 
 def run(maxtandalength, lastlplaylist, port=8000):
@@ -101,20 +168,27 @@ def run(maxtandalength, lastlplaylist, port=8000):
         return [run.currentSong], 'Stopped'
 
     try:
-        if run.icecastServer is None:
-            _start_listener(port)
-        elif run.icecastPort != port:
-            logging.info(
-                "icecastmodule: port changed %s -> %s, restarting listener",
-                run.icecastPort,
-                port,
-            )
-            _stop_listener()
-            _start_listener(port)
+        with _listener_lock:
+            if run.appliedPort is not None:
+                if port == run.appliedPort:
+                    run.appliedPort = None
+                else:
+                    port = run.appliedPort
+            if run.icecastServer is None:
+                _start_listener(port)
+            elif run.icecastPort != port:
+                logging.info(
+                    "icecastmodule: port changed %s -> %s, restarting listener",
+                    run.icecastPort,
+                    port,
+                )
+                _stop_listener()
+                _start_listener(port)
     except Exception as e:
         logging.error(e, exc_info=True)
         # Leave a clean slate so the next run() can retry binding.
-        _stop_listener()
+        with _listener_lock:
+            _stop_listener()
 
     playback_status = 'Playing'
     playlist = [run.currentSong]
@@ -124,5 +198,6 @@ def run(maxtandalength, lastlplaylist, port=8000):
 run.icecastServer = None
 run.icecastThread = None
 run.icecastPort = None
+run.appliedPort = None
 run.importErrorLogged = False
 run.currentSong = SongObject()
