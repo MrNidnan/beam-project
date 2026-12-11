@@ -68,6 +68,10 @@ runs:
       shell: bash
       run: python scripts/smoke_qt_shell.py
 
+    - name: Smoke-test Qt display renderer
+      shell: bash
+      run: python scripts/smoke_qt_display.py
+
     - name: Build Qt executable
       shell: bash
       run: |

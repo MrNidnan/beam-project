@@ -27,11 +27,13 @@
 import logging
 from collections import OrderedDict
 
+import numpy as np
 import wx
 import wx.html
 
 from bin.beamsettings import beamSettings
 from bin.beamutils import formatMemoryUsageMb, getProcessMemoryUsageBytes
+from bin.core.images import cover_art_corner_radius, cover_art_feather_amount, rounded_corner_alpha
 from bin.core.render_model import FALLBACK_FONT_FACE, build_render_frame, readability_to_blur_dim
 from bin.mutagenutils import readCoverArt
 from bin.ui.wx.fonts import font_style, font_weight
@@ -378,18 +380,10 @@ class DisplayPanel(wx.Panel):
 # DRAW TEXT & CoverArt
 ########################################################
     def _get_cover_art_corner_radius(self, size):
-        try:
-            configured_radius = int(self._cover_art_corner_radius)
-        except (TypeError, ValueError):
-            configured_radius = max(4, int(round(size * 0.08)))
-        return min(max(0, configured_radius), max(0, size // 2))
+        return cover_art_corner_radius(self._cover_art_corner_radius, size)
 
     def _get_cover_art_feather_amount(self, radius):
-        try:
-            configured_feather = int(self._cover_art_feather_amount)
-        except (TypeError, ValueError):
-            configured_feather = max(1, int(round(radius * 0.35)))
-        return min(max(0, configured_feather), max(0, radius))
+        return cover_art_feather_amount(self._cover_art_feather_amount, radius)
 
     def _supports_cover_art_outline(self, dc):
         if not self._cover_art_outline_enabled:
@@ -431,58 +425,13 @@ class DisplayPanel(wx.Panel):
         radius = self._get_cover_art_corner_radius(min_dim)
         feather = self._get_cover_art_feather_amount(radius)
 
-        # DEV NOTE / PERF: the rounded-corner + feather mask below is a pure-Python
-        # per-pixel double loop (O(new_w * new_h)). On a ~500x500 cover that is
-        # ~250k iterations with a SetAlpha() call per edge pixel, run on the UI
-        # thread. The result is memoized in self._cover_art_bitmap_cache, so it
-        # only fires on a cache miss (new cover art or a new render size), but
-        # each miss can briefly stall the UI - most visible under software
-        # rendering (e.g. WSLg/llvmpipe, no GPU accel).
-        #   - This loop is gated by `radius > 0`, NOT by feather. Setting corner
-        #     radius to 0 skips it entirely (fast path); feather 0 does NOT skip
-        #     it (f is clamped to >=1 below) and only narrows the edge falloff.
-        #   - Auto radius = ~8% of size, always > 0, so "auto" never takes the
-        #     fast path.
-        #   - Future optimization: vectorize the mask with numpy (build the
-        #     signed-distance field and alpha channel array-wise) for ~100-1000x
-        #     speedup and no per-song stall.
+        # Rounded corners with a feathered edge (bin/core/images.py, numpy).
+        # Gated by radius > 0: a corner radius of 0 skips the mask entirely.
         if radius > 0:
             if not image.HasAlpha():
                 image.InitAlpha()
-
-            r = max(0, min(int(radius), new_w // 2, new_h // 2))
-            f = max(1, int(feather))
-
-            half_w = new_w / 2.0
-            half_h = new_h / 2.0
-
-            for y in range(new_h):
-                py = (y + 0.5) - half_h
-
-                for x in range(new_w):
-                    px = (x + 0.5) - half_w
-
-                    # Signed distance to rounded rectangle
-                    qx = abs(px) - (half_w - r)
-                    qy = abs(py) - (half_h - r)
-
-                    ox = max(qx, 0.0)
-                    oy = max(qy, 0.0)
-
-                    outside_dist = (ox * ox + oy * oy) ** 0.5
-                    inside_dist = min(max(qx, qy), 0.0)
-
-                    dist = outside_dist + inside_dist - r
-
-                    # dist <= 0 means inside rounded rectangle
-                    if dist <= -f:
-                        continue
-
-                    if dist >= 0:
-                        image.SetAlpha(x, y, 0)
-                    else:
-                        a = int(255 * (-dist / f))
-                        image.SetAlpha(x, y, max(0, min(255, a)))
+            alpha = np.frombuffer(bytes(image.GetAlpha()), dtype=np.uint8).reshape(new_h, new_w)
+            image.SetAlpha(rounded_corner_alpha(alpha, radius, feather).tobytes())
 
         bitmap = wx.Bitmap(image)
         self._cover_art_bitmap_cache[cache_key] = bitmap

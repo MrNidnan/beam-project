@@ -26,8 +26,11 @@ class _QtTimer(Timer):
     def start(self, interval_ms, one_shot=False):
         # QTimer.start restarts a running timer. int() guards config values
         # that arrive as strings.
+        interval_ms = max(1, int(interval_ms))
         self._timer.setSingleShot(bool(one_shot))
-        self._timer.start(max(1, int(interval_ms)))
+        # Coarse timers may drift ~5%, enough to make 16 ms animation frames uneven.
+        self._timer.setTimerType(Qt.PreciseTimer if interval_ms < 50 else Qt.CoarseTimer)
+        self._timer.start(interval_ms)
 
     def stop(self):
         self._timer.stop()
@@ -54,6 +57,11 @@ class _UiThreadInvoker(QObject):
 
 class QtScheduler(Scheduler):
     """Create on the UI thread, after the QApplication."""
+
+    # Fades repaint at ~60 fps: the Qt display composites with QPainter
+    # opacity instead of rebuilding bitmaps, so frames are cheap. The timers
+    # only run during a transition; an idle display does not repaint.
+    animation_frame_ms = 16
 
     def __init__(self):
         self._timers = []

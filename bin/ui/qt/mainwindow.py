@@ -1,21 +1,22 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 #
-# Qt main window (Phase 3 shell): menu bar, status bar and the shared core
-# session. The display preview arrives in Phase 4 and the settings pages in
-# Phases 5-6 (docs/QT_MIGRATION_PLAN.md).
+# Qt main window: menu bar, status bar, display preview, Display/Blackout
+# controls and the shared core session. The remaining dialogs and the settings
+# pages are ported in Phases 5-6 (docs/QT_MIGRATION_PLAN.md).
 
 import logging
 import os
 
-from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QIcon, QKeySequence
-from PySide6.QtWidgets import QLabel, QMainWindow, QMessageBox
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QMainWindow, QMessageBox, QPushButton, QVBoxLayout, QWidget
 
 from bin.app import BeamSession
 from bin.beamsettings import beamSettings
 from bin.beamutils import getBeamHomePath
 from bin.core.status import format_status_text
+from bin.ui.qt.display.widget import create_display_widget
+from bin.ui.qt.display.window import DisplayWindow
 from bin.ui.qt.scheduler import QtScheduler
 
 
@@ -41,9 +42,26 @@ class MainWindow(QMainWindow):
         self.statusLabel = QLabel('Initializing...')
         self.statusBar().addWidget(self.statusLabel, 1)
 
-        placeholder = QLabel('Beam Qt preview build.\nDisplay preview and settings are not ported yet.')
-        placeholder.setAlignment(Qt.AlignCenter)
-        self.setCentralWidget(placeholder)
+        self.displayWindow = DisplayWindow(self.displayData)
+        self.displayWindow.visibilityChanged.connect(self._on_display_visibility_changed)
+
+        self.previewWidget = create_display_widget(self.displayData, label='preview')
+
+        self.displayButton = QPushButton('Display')
+        self.displayButton.clicked.connect(self.onDisplay)
+        self.blackoutButton = QPushButton('Blackout')
+        self.blackoutButton.clicked.connect(self.onBlackout)
+
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        buttons.addWidget(self.displayButton)
+        buttons.addWidget(self.blackoutButton)
+
+        central = QWidget()
+        layout = QVBoxLayout(central)
+        layout.addWidget(self.previewWidget, 1)
+        layout.addLayout(buttons)
+        self.setCentralWidget(central)
 
         self.session.start()
         logging.info("Beam started (Qt)")
@@ -70,10 +88,59 @@ class MainWindow(QMainWindow):
         )
 
     ###########################################################
+    # Display controls
+    ###########################################################
+    def _logHistoryEvent(self, event_text):
+        # Record a non-track Played History event (best effort, never raises).
+        try:
+            self.displayData.nowPlayingData.playedHistory.log_event(event_text, beamSettings)
+        except Exception as e:
+            logging.error("PlayedHistory event failed: %s", e, exc_info=True)
+
+    def onDisplay(self):
+        try:
+            if self.displayWindow.isVisible():
+                self.displayWindow.hide()
+            else:
+                self.displayData.nowPlayingData.restartDisplayTimer()
+                self.displayData._display_time_expiry_refresh_done = False
+                self.displayData.refreshProcessedStateImmediately()
+                self.displayWindow.show()
+                self.displayWindow.raise_()
+                self.refreshDisplay()
+                self._logHistoryEvent('Display opened')
+            self.updateStatusBar()
+        except Exception as e:
+            logging.error(e, exc_info=True)
+
+    def onBlackout(self):
+        # Final display override; does not touch moods, rules, player state,
+        # metadata, timers or background rotation.
+        try:
+            blackout_active = self.displayData.toggleBlackout()
+            self.blackoutButton.setText("Resume" if blackout_active else "Blackout")
+            self.refreshDisplay(reload_panels=False)
+            self._logHistoryEvent('Blackout ON' if blackout_active else 'Blackout OFF / Resume')
+            self.updateStatusBar()
+        except Exception as e:
+            logging.error(e, exc_info=True)
+
+    def _on_display_visibility_changed(self, visible):
+        self.displayButton.setText("Hide display" if visible else "Display")
+        self.updateStatusBar()
+
+    ###########################################################
     # Called by the core (DisplayData)
     ###########################################################
     def refreshDisplay(self, reload_panels=True):
+        # Repaints are coalesced by Qt; during a fade this runs once per
+        # animation frame, and not at all while the display is idle.
         try:
+            for widget in (self.previewWidget, self.displayWindow.display):
+                if reload_panels:
+                    widget.reloadFromSettings()
+                else:
+                    widget.update()
             self.session.publish()
         except Exception as e:
             logging.error(e, exc_info=True)
@@ -82,7 +149,7 @@ class MainWindow(QMainWindow):
         try:
             self.statusLabel.setText(format_status_text(
                 self.displayData,
-                False,  # no display window until Phase 4
+                self.displayWindow.isVisible(),
                 beamSettings.getNetworkServiceEnabled(),
             ))
         except Exception as e:
@@ -95,6 +162,7 @@ class MainWindow(QMainWindow):
         if not self._closed:
             self._closed = True
             self.scheduler.stop_all()
+            self.displayWindow.closeForExit()
             # Saves dirty settings and stops the network service.
             self.session.shutdown()
         event.accept()

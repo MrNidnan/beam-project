@@ -46,7 +46,9 @@ python beam.py --ui=qt    # Qt UI; or set BEAM_UI=qt
 python beam.py --ui=qt --smoke-test   # start, run the core briefly, exit (CI)
 ```
 
-If no UI is chosen and the default toolkit is not installed, Beam falls back to the other one. The Qt UI so far opens only the main window, with the menu bar, the status bar, the core and the network display. The display and settings pages are still being ported.
+If no UI is chosen and the default toolkit is not installed, Beam falls back to the other one. The Qt UI so far has the main window (display preview, Display and Blackout buttons, status bar, network display) and the display window. In the display window, F11 or a double-click toggles full screen, Esc leaves it, and the right-click menu picks the screen. The settings pages are still being ported.
+
+The Qt display paints with OpenGL by default. Set `BEAM_QT_RENDERER=widget` to use the software renderer, for example on VMs or broken GPU drivers. Set `BEAM_PAINT_STATS=1` to log paint times.
 
 Each executable ships one toolkit. Build the wx executables with `--exclude-module PySide6` (as below), and the Qt executable with `--exclude-module wx`:
 

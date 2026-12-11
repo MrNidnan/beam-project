@@ -268,6 +268,73 @@ needs a push.** Notes:
 **Exit:** display parity items in section 6 pass; transitions meet the frame
 budget (16.7 ms at 60 Hz) on the Phase 0 low-end machine at 1080p.
 
+**Status (implemented):**
+
+- `bin/ui/qt/display/renderer.py` — `QtFrameRenderer` paints a
+  `RenderFrame` with `QPainter`. It measures text with `QFontMetricsF` (the
+  core's `measure` callback) and caches fonts, measurements and
+  `QStaticText`. Background images are decoded once and scaled once per
+  output size and device pixel ratio. Transition opacity is applied at draw
+  time with `setOpacity`; fade-to-black is one black wash over the finished
+  background. Cover art is masked once per song and size.
+- `bin/ui/qt/display/widget.py` — `OpenGLDisplayWidget` (`QOpenGLWidget`,
+  vsync) by default and `RasterDisplayWidget` (`QWidget`) as the fallback.
+  Both share the same paint code. `BEAM_QT_RENDERER=opengl|widget` forces
+  one; the offscreen/minimal platforms use the raster widget.
+  `BEAM_PAINT_STATS=1` logs paint times (avg/p95/max/frames over 16.7 ms).
+- `bin/ui/qt/display/window.py` — `DisplayWindow`, the counterpart of
+  `displayframe.py`:
+  - F11 or double-click toggles full screen; Esc leaves it.
+  - The right-click menu offers full screen, "Show on screen" and hide.
+  - Closing the window only hides it.
+  - Hot-plug: if its screen disappears, the window moves to the primary
+    screen and stays full screen. It returns when that screen comes back.
+  - The chosen screen is kept for the session only. It is not stored in
+    the settings, because the settings files must stay byte-compatible with
+    the wx UI.
+- `bin/ui/qt/mainwindow.py` — the display preview, plus Display and
+  Blackout buttons (they log to Played History as in wx). `refreshDisplay`
+  repaints both widgets, and the status bar shows the real display state.
+- **Deviation: no `QVariantAnimation`.** The fade state machine stays in
+  `DisplayData` (shared with wx and with the network snapshot). Instead,
+  `Scheduler.animation_frame_ms` sets its frame interval: 33 ms in wx, and
+  16 ms with a precise timer in `QtScheduler`. Timers run only during a
+  transition, and an idle display does not repaint (measured: 0 paints in
+  1.5 s idle, about 60 paints per second during a fade).
+- `bin/core/images.py` holds the rounded-corner mask, vectorised with numpy
+  and identical to the old per-pixel loop for every pixel. The wx renderer
+  uses it too, which removes the per-song UI stall.
+- Behaviour fix: in Qt, fade-to-black also darkens colour layers and the
+  legacy background. wx only darkened image layers.
+- `scripts/smoke_qt_display.py` (run in CI, offscreen) checks:
+  - pixels, text fitting, cover-art masking, blackout and the message;
+  - that a 60-frame fade decodes and scales nothing;
+  - the display window's full-screen and hide behaviour;
+  - it also prints paint times.
+
+**Comparison.** Phase 0 was skipped, so there are no baseline numbers from
+the low-end machines yet. The numbers below are from one Apple-silicon Mac,
+for the default mood during a fade, painting into an image (wx: `wx.GCDC`;
+Qt: software raster, no GPU):
+
+| Output | wx | Qt |
+|---|---|---|
+| 1920×1080 | 30.5 ms/frame | 6.9 ms/frame |
+| 3840×2160 | 123 ms/frame | 14.5 ms/frame |
+
+Screenshots of the same scenes on Cocoa match wx: same layout, the same
+line breaks and ellipsis points, and the same font sizes (point semantics
+match on each platform). They differ only on antialiased text edges: about
+3% of pixels, mean channel difference under 7. The offscreen platform uses
+96 DPI, so text there renders 4/3 larger than on macOS.
+
+Still open:
+- the frame budget on a low-end/Linux machine;
+- parity checks on real multi-monitor hardware: full screen on a chosen
+  monitor, hot-plug, Wayland;
+- the OpenGL widget on Windows and Linux drivers. CI only exercises the
+  raster path.
+
 ### Phase 5 — Main window and small dialogs (medium)
 
 Port in this order (smallest first, to settle patterns and the shared widget

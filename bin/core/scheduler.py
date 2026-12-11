@@ -32,6 +32,11 @@ class Timer:
 class Scheduler:
     """What core code may ask of the UI event loop."""
 
+    # Interval of animation timers (display fades). 33 ms (~30 fps) suits the
+    # wx renderer, which rebuilds bitmaps per frame; a UI that composites on
+    # the GPU can lower it.
+    animation_frame_ms = 33
+
     def create_timer(self, callback):
         """Return a stopped Timer that calls callback() on the UI thread."""
         raise NotImplementedError

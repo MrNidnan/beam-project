@@ -755,7 +755,8 @@ class DisplayData():
         # Run the timer at a fixed frame rate and derive the per-frame step from
         # the duration, instead of tying the timer interval to the speed (which
         # made the slow end fire at ~200 Hz and thrash the UI thread).
-        TRANSITION_FRAME_MS = 33  # ~30 fps
+        # The UI's scheduler sets the frame rate (wx ~30 fps, Qt ~60 fps).
+        TRANSITION_FRAME_MS = max(1, int(getattr(self.scheduler, 'animation_frame_ms', 33)))
         duration_ms = max(1, int(beamSettings.getMoodTransitionSpeed()))
         self.transitionSpeed = TRANSITION_FRAME_MS
         self.delta = float(TRANSITION_FRAME_MS) / float(duration_ms)
