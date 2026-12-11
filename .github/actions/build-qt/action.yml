@@ -76,6 +76,10 @@ runs:
       shell: bash
       run: python scripts/smoke_qt_mainwindow.py
 
+    - name: Smoke-test Qt settings pages
+      shell: bash
+      run: python scripts/smoke_qt_settings_pages.py
+
     - name: Build Qt executable
       shell: bash
       run: |

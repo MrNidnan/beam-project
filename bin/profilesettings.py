@@ -29,6 +29,36 @@ class ProfileSettingsStore:
     def _get_profile_file_path(self, profile_id):
         return os.path.join(self._get_profiles_directory_path(), profile_id + '.json')
 
+    # Profile snapshots: profiles/snapshots/<id>.json holds the settings as they
+    # were at the last explicit "Save to profile" (Qt UI). The profile file
+    # itself keeps being saved automatically, as both UIs expect; the snapshot
+    # is what "Revert to profile" goes back to. wx never writes snapshots.
+    def _get_snapshot_file_path(self, profile_id):
+        return os.path.join(self._get_profiles_directory_path(), 'snapshots', profile_id + '.json')
+
+    def loadProfileSnapshot(self, profile_id):
+        snapshot_path = self._get_snapshot_file_path(profile_id)
+        if not os.path.isfile(snapshot_path):
+            return None
+        try:
+            snapshot = self._load_config_data(snapshot_path)
+        except (OSError, ValueError) as error:
+            logging.warning("BeamSettings: ignoring unreadable profile snapshot '%s': %s", snapshot_path, error)
+            return None
+        return snapshot if isinstance(snapshot, dict) else None
+
+    def saveProfileSnapshot(self, profile_id, config_data):
+        snapshot_path = self._get_snapshot_file_path(profile_id)
+        snapshot_directory = os.path.dirname(snapshot_path)
+        if not os.path.isdir(snapshot_directory):
+            os.makedirs(snapshot_directory)
+        self._dump_config_data(snapshot_path, config_data)
+
+    def deleteProfileSnapshot(self, profile_id):
+        snapshot_path = self._get_snapshot_file_path(profile_id)
+        if os.path.isfile(snapshot_path):
+            os.remove(snapshot_path)
+
     def _get_default_profile_entry(self):
         return {
             'Id': 'default',
@@ -346,6 +376,7 @@ class ProfileSettingsStore:
 
         if os.path.isfile(profile_path):
             os.remove(profile_path)
+        self.deleteProfileSnapshot(profile_id)
 
         if was_active:
             self._profiles_manifest['ActiveProfile'] = 'default'

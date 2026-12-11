@@ -683,8 +683,8 @@ Windows/Linux desktops):**
     shown, the button reads "Clear message (N s)".
   - **Pages:** Player, Moods & Layout, Rules, Profiles, and DMX on
     Linux/macOS only, as in wx. The pages are a `QListWidget` +
-    `QStackedWidget`. Moods & Layout, Rules, Profiles and DMX are
-    placeholders that point to `--ui=wx` until Phase 6.
+    `QStackedWidget`. (Moods & Layout, Rules, Profiles and DMX were
+    placeholders until Phase 6.)
   - **Preview:** in a `QSplitter`, kept at 16:9. Below 900 px of width it
     moves under the page. Splitter sizes and the window geometry are saved
     in `~/.beam/qt-ui.ini`, which holds only window state. The settings files
@@ -693,10 +693,11 @@ Windows/Linux desktops):**
     schema forms) and display show/hide/full screen (F11). Help → *Beam
     help*, *Troubleshooting* (*Tags…*, *Log viewer…*, *Log level*) and
     *About*.
-  - **Status bar:** "Profile: X · saved automatically / unsaved changes" and
+  - **Status bar:** "Profile: X · saved automatically / saving…" (a "●" after the name since Phase 6.2) and
     the network display address. Dirty settings are written every 2 s
     (`autosave`), so there is no *Save* button. Saving still means "save the
-    active profile", as in wx. The snapshot/revert profile model is Phase 6.2.
+    active profile", as in wx. The snapshot/revert profile model came in
+    Phase 6.2.
   - **Quit:** asks for confirmation only while the display is shown (the old
     `closedialog`/`onClose` behaviour).
 - Dialogs, in `bin/ui/qt/dialogs/`:
@@ -788,6 +789,82 @@ JSON. Screenshots are not expected to match.
 
 **Exit:** every settings page available in Qt; editing in Qt and reopening in
 wx (and back) loses nothing.
+
+**Status (implemented, offscreen-tested on macOS; not yet tried on real
+Windows/Linux desktops or round-tripped by hand through wx):**
+
+- All pages are real; `pages/placeholder.py` is gone. Each page sits in a
+  scroll area, so pages never widen the window past the narrow fold.
+- **Edits apply live.** Pages edit the settings dicts in place, call
+  `markDirty()` and `MainWindow.applySettingsEdit()`: the preview repaints
+  at once, and the song is reprocessed (rules, mood choice) 150 ms after the
+  last edit. Autosave writes them, as in Phase 5. This replaces wx's
+  save-on-switch and *Save*/*Cancel*: nothing is lost on switching moods,
+  text items or pages, and reloading a page never writes.
+- **6.1 Player page leftovers** (`pages/settingsforms.py`):
+  - *Test connection* runs `bin/core/player_test.py` on a worker thread and
+    shows "✓/✗ summary" inline, with details on demand. It covers Mixxx,
+    Now Playing, Foobar2000, VirtualDJ, Icecast (the live listener or a port
+    probe), and a fresh `readData` for the others. It never raises.
+  - The Now Playing source is a dropdown: *Active session*, the detected
+    sessions (*Detect* runs on a worker), and the configured app even when
+    it is not running. It writes `SMTC.PreferredApp` (empty for *Active
+    session*).
+  - The Mixxx database path shows the platform default as its placeholder.
+  - `SchemaForm` takes `editors={key: factory}` for custom field editors and
+    exposes `sectionBoxes`.
+- **6.2 Profiles page** (`pages/profiles.py`):
+  - The profile file is still written by autosave (wx keeps working). The
+    snapshot is a new file, `profiles/snapshots/<id>.json`, written only by
+    *Save to profile* and on create. It is deleted with the profile. With no
+    snapshot file (profiles made in wx), the baseline is the profile as
+    loaded.
+  - `beamSettings.hasChangesSinceProfileSave()`, `saveToProfile()` and
+    `revertToProfile()`. The status bar shows "Profile: X ●" while there are
+    changes since the save; there is no modal prompt.
+  - Switch, New, Rename and Delete. After a change of profile,
+    `MainWindow.onProfileChanged()` reprocesses, reloads every page and
+    applies the profile's network display once on a worker thread. A failure
+    is logged; the settings are not rewritten.
+- **6.3 Rules page** (`pages/rules.py`, `bin/core/rules.py`):
+  - `widgets/listmodels.py`: `RecordListModel` (an Active check column, rows
+    that cannot move, drag reordering) and `ReorderTableView`.
+  - The list shows the wx sentences. The inline editor shows only the fields
+    of the rule type. Switching type keeps the input tag and fills the type's
+    defaults, like the wx dialog.
+  - *Try on current song*: the first raw (pre-rule) song, through the real
+    `applySongRules`, shown as Tag / Before / After with changes marked.
+- **6.4 Moods & Layout page** (`pages/moods.py`, `bin/core/moods.py`):
+  - Default is always row 0, labelled "Default (fallback)". It cannot be
+    unchecked or dragged, and nothing can move above it.
+  - The condition sentence: *When* tag · operator · values, play state, and
+    the display timer. The background uses the shared picker.
+  - Text items: a list plus an inline editor with the token picker. *Hide
+    when* follows the template's first token while it still matched the old
+    one. The *Default* font writes `Font: ''`. Colour includes alpha.
+  - **Preview editing** (`display/preview_edit.py`, `bin/core/layout_edit.py`):
+    while the page edits the mood the preview shows, clicking a text selects
+    it and dragging it writes `Position`. Vertical always moves; horizontal
+    moves only for Left/Right alignment (Right is measured from the right
+    edge).
+  - Mood DMX colours per fixture (`U1DMXcolour`/`U1DMXcolours`, U2 too).
+- **6.5 Artist backgrounds** are a tab of the same page: the global
+  switches, then mappings (Active, *When* field · operator · value, mode,
+  opacity, image or folder on the shared picker). They never get a
+  `BackgroundMode` key, as in wx.
+- **6.6 DMX page** (`pages/dmx.py`, `bin/core/dmx_palettes.py`):
+  - Device library: *Edit…*, *New…*, *Delete* and *Restore defaults*
+    (enabled only once the library is changed).
+  - Per universe: add, remove, colour and run pattern. The universes are
+    side by side when there is room.
+  - The palette dialog is a `QTableView` with a 0–255 spin-box delegate.
+    Values are written as strings, like the wx grid.
+- `scripts/smoke_qt_settings_pages.py` runs offscreen with wx blocked. It is
+  in `run_smoke_tests.py` and the `build-qt` CI action. It checks every
+  edit above against the JSON wx writes, including the core helpers,
+  profile snapshots, preview drag, and that reloading never writes.
+- **Still open:** a manual round trip (edit in Qt, open in wx, and back) on
+  each OS, and real-desktop checks of drag and drop and of the preview drag.
 
 ### Phase 7 — Cutover and wx removal
 

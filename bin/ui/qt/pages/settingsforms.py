@@ -12,13 +12,15 @@
 
 import logging
 
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QPushButton, QScrollArea,
+                               QVBoxLayout, QWidget)
 
 from bin.beamsettings import beamSettings
 from bin.beamutils import setLogLevel
+from bin.core import player_test
 from bin.core import settings_schema as schema
 from bin.core.listeners import ListenerConfig
-from bin.ui.qt.widgets.forms import SchemaForm
+from bin.ui.qt.widgets.forms import ERROR_STYLE, HELP_STYLE, FieldEditor, SchemaForm, signals_blocked
 
 
 ###############################################################################
@@ -109,17 +111,89 @@ def _scrolling(widget):
 
 
 ###############################################################################
+# Now Playing source: the configured app, or the active session
+###############################################################################
+class NowPlayingSourceEditor(FieldEditor):
+    """Dropdown of the media sessions Now Playing can follow, with Detect.
+
+    Writes the session's app id (SMTC AUMID / MPRIS bus name), or '' for the
+    active session, as the wx Player page does.
+    """
+
+    def __init__(self, f, parent, scheduler):
+        container = QWidget(parent)
+        super().__init__(f, container)
+        self._scheduler = scheduler
+        self._sessions = []
+        self.combo = QComboBox(container)
+        self.combo.activated.connect(lambda index: self.edited.emit(self.combo.itemData(index) or ''))
+        self.detectButton = QPushButton('Detect', container)
+        self.detectButton.setToolTip('List the apps that are playing media now')
+        self.detectButton.clicked.connect(self.detect)
+        self.messageLabel = QLabel(container)
+        self.messageLabel.setWordWrap(True)
+        self.messageLabel.setStyleSheet(HELP_STYLE)
+        self.messageLabel.hide()
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self.combo, 1)
+        row.addWidget(self.detectButton)
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addLayout(row)
+        layout.addWidget(self.messageLabel)
+        self._value = ''
+
+    def set_value(self, value):
+        self._value = str(value or '')
+        self._fill()
+
+    def _fill(self):
+        with signals_blocked(self.combo):
+            self.combo.clear()
+            for label, aumid in player_test.smtc_choices(self._value, self._sessions):
+                self.combo.addItem(label, aumid)
+            index = self.combo.findData(self._value)
+            self.combo.setCurrentIndex(max(0, index))
+
+    def setSessions(self, sessions, message=''):
+        self._sessions = list(sessions or [])
+        self._fill()
+        if not message and not self._sessions:
+            message = 'No media sessions found. Start playback in a supported app and try again.'
+        self.messageLabel.setText(message)
+        self.messageLabel.setVisible(bool(message))
+
+    def detect(self):
+        outcome = {}
+        self.detectButton.setEnabled(False)
+
+        def work():
+            outcome['result'] = player_test.list_now_playing_sessions()
+
+        def finished():
+            self.detectButton.setEnabled(True)
+            sessions, error = outcome.get('result', ([], 'Detect failed (see the log).'))
+            self.setSessions(sessions, error)
+
+        self._scheduler.run_in_worker(work, finished)
+
+
+###############################################################################
 # Player page
 ###############################################################################
 class PlayerPage(QWidget):
-    """The selected player and only that player's settings."""
+    """The selected player and only that player's settings, with one
+    *Test connection* that reports the play state and song inline."""
 
     title = 'Player'
 
     def __init__(self, session, scheduler, parent=None, on_changed=None):
         super().__init__(parent)
         self.session = session
+        self.scheduler = scheduler
         self._on_changed = on_changed
+        self._testing = False
         access = schema.SettingsAccess(beamSettings)
         self.form = SchemaForm(
             access,
@@ -127,15 +201,88 @@ class PlayerPage(QWidget):
             appliers={schema.GROUP_ICECAST: make_icecast_applier(scheduler)},
             statuses={schema.GROUP_ICECAST: icecast_status},
             on_changed=self._changed,
+            editors={'smtc.preferred_app': lambda f, parent: NowPlayingSourceEditor(f, parent, scheduler)},
         )
+        self._build_test_row()
+        self._show_mixxx_default()
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(_scrolling(self.form))
 
+    def _build_test_row(self):
+        box = self.form.sectionBoxes.get('Media player')
+        container = QWidget(box)
+        self.testButton = QPushButton('Test connection', container)
+        self.testButton.clicked.connect(self.runTest)
+        self.testResult = QLabel(container)
+        self.testResult.setWordWrap(True)
+        self.testDetails = QLabel(container)
+        self.testDetails.setWordWrap(True)
+        self.testDetails.setStyleSheet(HELP_STYLE)
+        self.testDetails.hide()
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self.testButton)
+        row.addWidget(self.testResult, 1)
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(0, 4, 0, 0)
+        layout.addLayout(row)
+        layout.addWidget(self.testDetails)
+        if box is not None:
+            box.layout().addWidget(container)
+
+    def _show_mixxx_default(self):
+        # An empty path means the platform default: show which one.
+        try:
+            from bin.modules import mixxxutils
+            candidates = mixxxutils.get_mixxx_database_candidates()
+        except Exception:
+            candidates = []
+        editor = self.form.editor('mixxx.database_path')
+        edit = getattr(editor.widget, 'edit', None)
+        if candidates and edit is not None:
+            edit.setPlaceholderText('Default: ' + candidates[0])
+
     def _changed(self, key, stored):
         apply_live_side_effects(self.session, key, stored)
+        if key == 'player.module':
+            self.clearTestResult()
         if callable(self._on_changed):
             self._on_changed(key, stored)
+
+    def clearTestResult(self):
+        self.testResult.setText('')
+        self.testDetails.setText('')
+        self.testDetails.hide()
+
+    def showTestResult(self, result):
+        symbol = '\u2713' if result.ok else '\u2717'
+        self.testResult.setText('{0} {1}'.format(symbol, result.summary))
+        self.testResult.setStyleSheet('' if result.ok else ERROR_STYLE)
+        self.testDetails.setText('\n'.join(result.details))
+        self.testDetails.setVisible(bool(result.details))
+
+    def runTest(self):
+        if self._testing:
+            return
+        self._testing = True
+        self.testButton.setEnabled(False)
+        self.testResult.setStyleSheet('')
+        self.testResult.setText('Testing {0}…'.format(beamSettings.getSelectedModuleName()))
+        self.testDetails.hide()
+        outcome = {}
+
+        def work():
+            outcome['result'] = player_test.run_test(beamSettings)
+
+        def finished():
+            self._testing = False
+            self.testButton.setEnabled(True)
+            result = outcome.get('result') or player_test.PlayerTestResult(False, 'The test failed (see the log).')
+            self.showTestResult(result)
+
+        self.scheduler.run_in_worker(work, finished)
 
     def reloadFromSettings(self):
         self.form.reload()

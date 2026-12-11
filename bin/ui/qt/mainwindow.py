@@ -12,7 +12,9 @@
 #   Help  -> Help, Troubleshooting (Tags, Log viewer, Log level), About
 #
 # Settings apply live and are saved automatically; only the network display
-# and the Icecast listener use an explicit Apply (see widgets/forms.py).
+# and the Icecast listener use an explicit Apply (see widgets/forms.py). A
+# profile is an explicit snapshot (Profiles page): the status bar shows a dot
+# while there are changes since the last profile save.
 
 import logging
 import os
@@ -21,7 +23,7 @@ import platform
 from PySide6.QtCore import QSettings, QSize, Qt
 from PySide6.QtGui import QAction, QActionGroup, QIcon, QKeySequence
 from PySide6.QtWidgets import (QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
-                               QSplitter, QStackedWidget, QVBoxLayout, QWidget)
+                               QScrollArea, QSplitter, QStackedWidget, QVBoxLayout, QWidget)
 
 from bin.app import BeamSession
 from bin.beamsettings import beamSettings
@@ -31,16 +33,22 @@ from bin.ui.qt.dialogs.htmldialogs import about_dialog, help_dialog
 from bin.ui.qt.dialogs.logviewer import LogViewerWindow
 from bin.ui.qt.dialogs.messagedialog import ShowMessageDialog
 from bin.ui.qt.dialogs.tagsview import TagsWindow
+from bin.ui.qt.display.preview_edit import PreviewTextDragger
 from bin.ui.qt.display.widget import create_display_widget
 from bin.ui.qt.display.window import DisplayWindow
 from bin.ui.qt.livebar import LiveBar
-from bin.ui.qt.pages.placeholder import PlaceholderPage
+from bin.ui.qt.pages.moods import MoodsPage
+from bin.ui.qt.pages.profiles import ProfilesPage
+from bin.ui.qt.pages.rules import RulesPage
 from bin.ui.qt.pages.settingsforms import PlayerPage, SettingsFormDialog
 from bin.ui.qt.scheduler import QtScheduler
 
 # Below this width the preview folds under the page instead of beside it.
 NARROW_WIDTH = 900
 AUTOSAVE_CHECK_MS = 2000
+# Edits on the Moods & Layout and Rules pages reach the display this long
+# after the last change (typing does not reprocess the song on every key).
+SETTINGS_EDIT_DEBOUNCE_MS = 150
 UI_STATE_FILE = 'qt-ui.ini'
 
 
@@ -65,6 +73,14 @@ class AspectBox(QWidget):
             height = self.height()
             width = int(round(height * self._ratio))
         self._child.setGeometry((self.width() - width) // 2, 0, width, height)
+
+
+def _scrolling(widget):
+    area = QScrollArea()
+    area.setWidgetResizable(True)
+    area.setFrameShape(QScrollArea.NoFrame)
+    area.setWidget(widget)
+    return area
 
 
 def _icon(name):
@@ -106,6 +122,7 @@ class MainWindow(QMainWindow):
         self.messageTimer = self.scheduler.create_timer(self.onMessageExpired)
         self.statusTimer = self.scheduler.create_timer(self.onStatusTick)
         self.autosaveTimer = self.scheduler.repeat(AUTOSAVE_CHECK_MS, self.autosave)
+        self.settingsEditTimer = self.scheduler.create_timer(self._apply_settings_edit_now)
 
         self._restore_ui_state()
         self.session.start()
@@ -124,19 +141,20 @@ class MainWindow(QMainWindow):
         self.liveBar.messageClicked.connect(self.onMessage)
 
     def _build_pages(self):
+        self.moodsPage = MoodsPage(self)
+        self.rulesPage = RulesPage(self)
+        self.profilesPage = ProfilesPage(self)
         pages = [
             (PlayerPage(self.session, self.scheduler, on_changed=self.onSettingChanged), '1-BasicSettings32.png'),
-            (PlaceholderPage('Moods & Layout', 'Moods decide what the display shows for each song: '
-                             'background, text items and lighting. Artist backgrounds live here too.'),
-             '3-Moods32.png'),
-            (PlaceholderPage('Rules', 'Rules correct or rewrite tags before they are displayed.'),
-             '4-Rules32.png'),
-            (PlaceholderPage('Profiles', 'Profiles are named snapshots of all settings, e.g. one per venue.'),
-             '7-Profiles32.png'),
+            (self.moodsPage, '3-Moods32.png'),
+            (self.rulesPage, '4-Rules32.png'),
+            (self.profilesPage, '7-Profiles32.png'),
         ]
+        self.dmxPage = None
         if dmx_supported():
-            pages.append((PlaceholderPage('DMX', 'DMX lighting: devices, universes and colour palettes.'),
-                          '6-DMXcontrols32.png'))
+            from bin.ui.qt.pages.dmx import DMXPage
+            self.dmxPage = DMXPage(self)
+            pages.append((self.dmxPage, '6-DMXcontrols32.png'))
         return pages
 
     def _build_body(self):
@@ -149,7 +167,9 @@ class MainWindow(QMainWindow):
         self.pages = []
         for page, icon_name in self._build_pages():
             self.pages.append(page)
-            self.pageStack.addWidget(page)
+            # Pages scroll rather than widen the window, so it can still fold
+            # the preview under the page on a narrow screen.
+            self.pageStack.addWidget(_scrolling(page))
             QListWidgetItem(_icon(icon_name), page.title, self.pageList)
         self.playerPage = self.pages[0]
         self.pageList.currentRowChanged.connect(self._on_page_changed)
@@ -163,6 +183,8 @@ class MainWindow(QMainWindow):
 
         self.previewWidget = create_display_widget(self.displayData, label='preview')
         self.previewBox = AspectBox(self.previewWidget, self)
+        self.previewDragger = PreviewTextDragger(self.previewWidget, self.displayData, self._preview_edit_target,
+                                                 self)
         self.previewBox.setMinimumSize(240, 135)
 
         self.splitter = QSplitter(Qt.Horizontal, self)
@@ -273,9 +295,19 @@ class MainWindow(QMainWindow):
         super().resizeEvent(event)
         self._apply_orientation()
 
+    def currentPage(self):
+        row = self.pageStack.currentIndex()
+        return self.pages[row] if 0 <= row < len(self.pages) else None
+
+    def _preview_edit_target(self):
+        if self.currentPage() is not self.moodsPage:
+            return None
+        mood = self.moodsPage.editedMood()
+        return (mood, self.moodsPage.moodEditor) if mood is not None else None
+
     def _on_page_changed(self, row):
         self.pageStack.setCurrentIndex(row)
-        page = self.pageStack.widget(row)
+        page = self.currentPage()
         if page is not None and hasattr(page, 'reloadFromSettings'):
             page.reloadFromSettings()
 
@@ -337,6 +369,76 @@ class MainWindow(QMainWindow):
         if key.startswith('display.'):
             self.refreshDisplay()
         self.updateStatusBar()
+
+    ###########################################################
+    # Edits on the Moods & Layout / Rules pages, profile changes
+    ###########################################################
+    def applySettingsEdit(self):
+        """A mood, text item, rule ... changed in place: show it.
+
+        The preview repaints at once (it lays out from the live settings);
+        the song is reprocessed (rules, mood choice) shortly after the last
+        edit. The settings are saved by autosave.
+        """
+        self.previewWidget.update()
+        self.settingsEditTimer.stop()
+        self.settingsEditTimer.start(SETTINGS_EDIT_DEBOUNCE_MS, one_shot=True)
+        self.updateStatusBar()
+
+    def _apply_settings_edit_now(self):
+        try:
+            self.displayData.refreshProcessedStateImmediately()
+            self.refreshDisplay(reload_panels=False)
+            self.updateStatusBar()
+        except Exception as e:
+            logging.error(e, exc_info=True)
+
+    def onProfileChanged(self):
+        """The settings were replaced (switch, create, delete, revert)."""
+        self.settingsEditTimer.stop()
+        try:
+            setLogLevel(beamSettings.getLogLevel())
+            if self.session.updateTimer is not None:
+                self.session.updateTimer.start(int(beamSettings.getUpdtime()))
+            self.displayData.refreshProcessedStateImmediately()
+            self.refreshDisplay(reload_panels=True)
+        except Exception as e:
+            logging.error(e, exc_info=True)
+        self.reloadPreferencesPanels()
+        self.applyNetworkServiceState(reason='profile switch')
+        self.updateStatusBar()
+
+    def applyNetworkServiceState(self, reason=None):
+        """Run the listener transaction once for the stored network settings.
+
+        Used after a profile change: the profile's own values are applied in
+        one transaction (never per field). A failure is only logged; the
+        settings are not rewritten, so one profile's port never leaks into
+        another (see bin/core/listeners.py).
+        """
+        service = self.session.networkService
+        outcome = {}
+
+        def work():
+            outcome['result'] = service.apply_config(service.configured_listener(), commit=lambda _config: None)
+
+        def finished():
+            result = outcome.get('result')
+            if result is None:
+                logging.error('Network display could not be applied (%s).', reason or 'settings change')
+            elif result.ok:
+                if result.active is not None:
+                    self.session.publish()
+                logging.info('Network display: %s', result.message)
+            else:
+                logging.error('Network display could not start for this profile: %s', result.message)
+            for dialog in self._formDialogs.values():
+                dialog.reloadFromSettings()
+            self.updateStatusBar()
+
+        if reason:
+            logging.info('Applying network display settings (%s).', reason)
+        self.scheduler.run_in_worker(work, finished)
 
     ###########################################################
     # Display controls
@@ -473,9 +575,12 @@ class MainWindow(QMainWindow):
             remaining = data.getTempMessageSecondsRemaining() if message_active else 0
             self.liveBar.setMessageState(message_active, int(remaining + 0.999))
 
-            save_state = 'unsaved changes' if beamSettings.isDirty() else 'saved automatically'
-            self.profileLabel.setText('Profile: {0} · {1}'.format(beamSettings.getActiveProfileName() or '-',
-                                                                save_state))
+            save_state = 'saving…' if beamSettings.isDirty() else 'saved automatically'
+            changed = beamSettings.hasChangesSinceProfileSave()
+            self.profileLabel.setText('Profile: {0}{1} · {2}'.format(
+                beamSettings.getActiveProfileName() or '-', ' ●' if changed else '', save_state))
+            self.profileLabel.setToolTip('Changed since the last profile save (Profiles page)' if changed else
+                                         'Matches the saved profile')
             self.networkLabel.setText('Network: ' + self._network_text())
             for page in self.pages:
                 if hasattr(page, 'refreshStatus'):

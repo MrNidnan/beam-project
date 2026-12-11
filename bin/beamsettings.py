@@ -63,6 +63,8 @@ class BeamSettings:
         self._isDirty = False
         self._suspendDirtyTracking = False
         self._oladIsRunning = 0
+        # Settings at the last explicit "Save to profile" (see profilesettings.py).
+        self._profileSnapshot = None
 
     def _markDirty(self):
         if not self._suspendDirtyTracking:
@@ -633,6 +635,7 @@ class BeamSettings:
     def loadProfiles(self):
         beamConfigData, defaultConfigData = self._profileSettings.loadProfiles()
         self.__setConfigData(beamConfigData, defaultConfigData)
+        self._loadProfileSnapshot()
 
         return
 
@@ -655,10 +658,14 @@ class BeamSettings:
         if beamConfigData is None:
             return
         self.__setConfigData(beamConfigData, defaultConfigData)
+        self._loadProfileSnapshot()
 
     def createProfile(self, name, source='current'):
         profile, configData, defaultConfigData = self._profileSettings.createProfile(name, self._beamConfigData, source)
         self.__setConfigData(configData, defaultConfigData)
+        # A new profile starts saved: its snapshot is what it was created from.
+        self._profileSnapshot = deepcopy(self._beamConfigData)
+        self._profileSettings.saveProfileSnapshot(profile['Id'], self._profileSnapshot)
         return deepcopy(profile)
 
     def renameProfile(self, profileId, newName):
@@ -668,6 +675,37 @@ class BeamSettings:
         beamConfigData, defaultConfigData = self._profileSettings.deleteProfile(profileId)
         if beamConfigData is not None:
             self.__setConfigData(beamConfigData, defaultConfigData)
+            self._loadProfileSnapshot()
+
+    ###########################################################
+    # Profile snapshots: "Save to profile" / "Revert to profile"
+    ###########################################################
+    def _loadProfileSnapshot(self):
+        # Without a saved snapshot the profile as loaded is the baseline.
+        snapshot = self._profileSettings.loadProfileSnapshot(self.getActiveProfileId())
+        self._profileSnapshot = snapshot if snapshot is not None else deepcopy(self._beamConfigData)
+
+    def hasChangesSinceProfileSave(self):
+        if self._profileSnapshot is None:
+            return False
+        return self._profileSnapshot != self._beamConfigData
+
+    def saveToProfile(self):
+        """Save the current settings as the active profile's snapshot."""
+        self.saveActiveProfile()
+        self._profileSnapshot = deepcopy(self._beamConfigData)
+        self._profileSettings.saveProfileSnapshot(self.getActiveProfileId(), self._profileSnapshot)
+
+    def revertToProfile(self):
+        """Go back to the last saved snapshot. Returns False if there is none."""
+        if self._profileSnapshot is None:
+            return False
+        defaultConfigData = self.loadConfigData(self.getDefaultConfigFilePath())
+        self.__setConfigData(deepcopy(self._profileSnapshot), defaultConfigData)
+        # Loading normalises the data; compare against what is loaded now.
+        self._profileSnapshot = deepcopy(self._beamConfigData)
+        self.markDirty()
+        return True
 
     def _migrate_background_reference_value(self, background_value, context):
         normalized_value = '' if background_value is None else str(background_value).strip()

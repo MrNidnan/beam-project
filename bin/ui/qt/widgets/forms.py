@@ -345,18 +345,22 @@ class SchemaForm(QWidget):
     statuses   {group: callable() -> str}, the group's live state
     on_changed called as on_changed(key, stored) after a live write or a
                successful Apply (for side effects such as the log level)
+    editors    {key: factory(field, parent) -> FieldEditor} for fields that
+               need a page-specific editor (e.g. the Now Playing source)
     """
 
     changed = Signal(str, object)
 
-    def __init__(self, access, fields, parent=None, appliers=None, statuses=None, on_changed=None):
+    def __init__(self, access, fields, parent=None, appliers=None, statuses=None, on_changed=None, editors=None):
         super().__init__(parent)
+        custom_editors = dict(editors or {})
         self.access = access
         self._appliers = dict(appliers or {})
         self._statuses = dict(statuses or {})
         self._on_changed = on_changed
         self._rows = {}
         self._sections = []                # [(QGroupBox, [rows])]
+        self.sectionBoxes = {}             # section name -> QGroupBox
         self.groups = {}                   # group id -> StagedGroup
         self._bars = {}                    # group id -> _StagedBar
         self._busy = set()
@@ -383,7 +387,8 @@ class SchemaForm(QWidget):
             box_layout.addLayout(form_layout)
             rows = []
             for f in members:
-                editor = make_editor(f, box, access.settings)
+                factory = custom_editors.get(f.key)
+                editor = factory(f, box) if factory is not None else make_editor(f, box, access.settings)
                 row = _FieldRow(f, editor, form_layout)
                 editor.edited.connect(lambda value, key=f.key: self._on_edited(key, value))
                 self._rows[f.key] = row
@@ -396,6 +401,7 @@ class SchemaForm(QWidget):
                     self._bars[f.group] = bar
                     box_layout.addWidget(bar)
             self._sections.append((box, rows))
+            self.sectionBoxes[section] = box
             outer.addWidget(box)
         outer.addStretch(1)
 
