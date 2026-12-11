@@ -74,7 +74,11 @@ class ArtistBackgroundEditorPanel(wx.Panel):
         else:
             self.mapping = create_default_artist_background_mapping()
 
-        panel = wx.Panel(self)
+        # Content scrolls when taller than the editor column instead of being
+        # squeezed: GTK controls are much taller than on Windows/macOS, which
+        # collapsed the Background section to nothing on Linux.
+        panel = wx.ScrolledWindow(self)
+        panel.SetScrollRate(0, 12)
         self.panel = panel
         font = wx.Font(12, wx.DEFAULT, wx.NORMAL, wx.BOLD)
 
@@ -136,7 +140,9 @@ class ArtistBackgroundEditorPanel(wx.Panel):
         image_panel = wx.Panel(panel)
         self.BackgroundBrowseButton = wx.Button(image_panel, label='Browse image...')
         self.BackgroundBrowseButton.Bind(wx.EVT_BUTTON, self.OnBrowseImage)
-        self.CurrentBackground = wx.StaticText(image_panel, wx.ID_ANY, "")
+        self.CurrentBackground = wx.StaticText(image_panel, wx.ID_ANY, "", style=wx.ST_ELLIPSIZE_MIDDLE | wx.ST_NO_AUTORESIZE)
+        # Long paths must not widen the editor; the label ellipsizes instead.
+        self.CurrentBackground.SetMinSize((image_panel.FromDIP(120), -1))
         image_sizer = wx.BoxSizer(wx.HORIZONTAL)
         image_sizer.Add(self.BackgroundBrowseButton, flag=wx.RIGHT | wx.ALIGN_CENTER_VERTICAL, border=10)
         image_sizer.Add(self.CurrentBackground, proportion=1, flag=wx.ALIGN_CENTER_VERTICAL)
@@ -146,7 +152,8 @@ class ArtistBackgroundEditorPanel(wx.Panel):
         slideshow_panel = wx.Panel(panel)
         self.ChooseFolderButton = wx.Button(slideshow_panel, label='Choose folder...')
         self.ChooseFolderButton.Bind(wx.EVT_BUTTON, self.OnChooseFolder)
-        self.currentFolderLabel = wx.StaticText(slideshow_panel, wx.ID_ANY, "")
+        self.currentFolderLabel = wx.StaticText(slideshow_panel, wx.ID_ANY, "", style=wx.ST_ELLIPSIZE_MIDDLE | wx.ST_NO_AUTORESIZE)
+        self.currentFolderLabel.SetMinSize((slideshow_panel.FromDIP(120), -1))
         self.BackgroundTimerBox = wx.ComboBox(slideshow_panel, choices=SLIDESHOW_INTERVAL_LABELS, style=wx.CB_READONLY)
         self.BackgroundTimerBox.Bind(wx.EVT_COMBOBOX, self.OnSlideshowChanged)
         self.RandomBackgroundBox = wx.CheckBox(slideshow_panel, label='Random order')
@@ -187,6 +194,12 @@ class ArtistBackgroundEditorPanel(wx.Panel):
         self.OnOpacityChanged(None)
         self.updateModeControls()
         self._update_background_controls_state()
+        self._refit_content()
+
+    def _refit_content(self):
+        self.panel.Layout()
+        self.panel.FitInside()
+        self.Layout()
 
     #
     # BACKGROUND TYPE ("Single image" / "Image slideshow")
@@ -211,7 +224,10 @@ class ArtistBackgroundEditorPanel(wx.Panel):
         for type_index, option_panel in enumerate(self._background_option_panels):
             option_panel.Show(type_index == selection)
         self._update_background_labels()
-        self.panel.Layout()
+        if self.GetSizer() is not None:
+            self._refit_content()
+        else:
+            self.panel.Layout()
         self.panel.Refresh()
 
     def OnBackgroundTypeChanged(self, event):

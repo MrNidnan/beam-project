@@ -197,6 +197,16 @@ jobs:
             python3-numpy \
             python3-dbus
 
+      - name: Install Python dependencies
+        # Pure-pip packages that apt does not provide (or provides too old).
+        # Without these PyInstaller silently builds an executable where the
+        # network display (aiohttp), dbus-next MPRIS backend and Icecast
+        # (traktor_nowplaying) features are disabled.
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install aiohttp dbus-next traktor_nowplaying
+          python3 -c "import aiohttp, dbus_next, traktor_nowplaying; print('aiohttp', aiohttp.__version__)"
+
       - name: Install PyInstaller
         run: python3 -m pip install pyinstaller
 
