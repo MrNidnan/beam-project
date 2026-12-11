@@ -1,5 +1,6 @@
 from copy import deepcopy
 
+from bin.core.render_model import build_scene
 from bin.network.events import PROTOCOL_VERSION, SCHEMA_VERSION
 
 
@@ -120,30 +121,17 @@ def snapshot_from_display_data(display_data, beam_settings):
     for song in now_playing.currentPlaylist:
         playlist.append(song_to_dict(song))
 
-    # The network display does a direct switch (it never fades), so it must show
-    # the final mood background even while the native display is mid fade-to-black
-    # (which holds the old background back). getNetworkBackgroundLayers returns the
-    # target/resolved layers; fall back to the raw layers if it is unavailable.
-    network_layers_getter = getattr(display_data, 'getNetworkBackgroundLayers', None)
-    if callable(network_layers_getter):
-        background_layers = network_layers_getter() or {}
-    else:
-        background_layers = getattr(display_data, 'backgroundLayers', {}) or {}
-
-    overlay_layer = background_layers.get('overlay', {}) or {}
-    if overlay_layer.get('available') and str(overlay_layer.get('mode', '')).lower() == 'replace':
-        legacy_background_path = overlay_layer.get('currentPath') or overlay_layer.get('sourcePath') or ''
-    else:
-        base_layer = background_layers.get('base', {}) or {}
-        legacy_background_path = base_layer.get('currentPath') or base_layer.get('sourcePath') or ''
-
-    blackout_active = bool(getattr(display_data, 'isBlackoutActive', lambda: False)())
-    temp_message_active = bool(getattr(display_data, 'isTempMessageActive', lambda: False)())
-    temp_message_text = ''
-    temp_message_until = 0
-    if temp_message_active:
-        temp_message_text = getattr(display_data, 'tempMessageText', '') or ''
-        temp_message_until = getattr(display_data, 'tempMessageUntil', 0) or 0
+    # Built from the same scene as the native renderer (bin/core/render_model),
+    # so both displays agree on background, blackout and message. The network
+    # display does a direct switch (it never fades), so it shows the final mood
+    # background even while the native display is mid fade-to-black.
+    scene = build_scene(display_data, for_network=True)
+    background_layers = scene.background_layers
+    legacy_background_path = scene.effective_background_path
+    blackout_active = scene.blackout
+    temp_message_active = bool(scene.message_text)
+    temp_message_text = scene.message_text or ''
+    temp_message_until = scene.message_until if temp_message_active else 0
 
     return {
         'schemaVersion': SCHEMA_VERSION,

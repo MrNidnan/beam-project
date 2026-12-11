@@ -401,17 +401,6 @@ def test_png_warning_suppressed_image_loading():
         assert cached_opacity_paths == [cache_paths[0]]
         assert cache_paths[0] in cached_full_opacity_paths
 
-        layer_draw_path = DisplayPanel._get_layer_draw_path(
-            fake_panel,
-            {
-                'available': True,
-                'sourcePath': 'asset:user/backgrounds/moods/test.png',
-                'currentPath': 'C:/managed/layer-current.png',
-                'rotate': 'random',
-            },
-        )
-        assert layer_draw_path == 'C:/managed/layer-current.png'
-
 
 def test_beamsettings_background_migration():
     from bin.beamsettings import BeamSettings
@@ -603,15 +592,30 @@ def test_keep_existing_inherits_previous_background():
     assert fallback['base']['sourcePath'] == 'C:/managed/message-mood-bg.png'
 
 
-def test_readability_blur_dim_mapping_and_cache():
-    from bin.dialogs.preferencespanels.displaypanel import DisplayPanel
+def test_render_model_background_helpers():
+    # Background decisions now live in the toolkit-free render model.
+    from bin.core.render_model import layer_draw_path, readability_to_blur_dim
 
-    assert DisplayPanel._readability_to_blur_dim(0) == (0, 0.0)
-    assert DisplayPanel._readability_to_blur_dim(50) == (10, 0.25)
-    assert DisplayPanel._readability_to_blur_dim(100) == (20, 0.5)
+    assert readability_to_blur_dim(0) == (0, 0.0)
+    assert readability_to_blur_dim(50) == (10, 0.25)
+    assert readability_to_blur_dim(100) == (20, 0.5)
     # Out-of-range values are clamped.
-    assert DisplayPanel._readability_to_blur_dim(150) == (20, 0.5)
-    assert DisplayPanel._readability_to_blur_dim(-5) == (0, 0.0)
+    assert readability_to_blur_dim(150) == (20, 0.5)
+    assert readability_to_blur_dim(-5) == (0, 0.0)
+
+    layer = {
+        'available': True,
+        'sourcePath': 'asset:user/backgrounds/moods/test.png',
+        'currentPath': 'C:/managed/layer-current.png',
+        'rotate': 'random',
+    }
+    assert layer_draw_path(layer, lambda path, prefer_random=False: 'resolved:' + path) == 'C:/managed/layer-current.png'
+    layer['currentPath'] = ''
+    assert layer_draw_path(layer, lambda path, prefer_random=False: 'resolved:' + path) == 'resolved:asset:user/backgrounds/moods/test.png'
+
+
+def test_readability_blur_cache():
+    from bin.dialogs.preferencespanels.displaypanel import DisplayPanel
 
     import wx
 
@@ -683,6 +687,7 @@ def main():
     test_display_data_legacy_background_path()
     test_readability_background_mode(temp_home)
     test_keep_existing_inherits_previous_background()
+    test_render_model_background_helpers()
 
     # The wx DisplayPanel checks need wxPython; the core checks above do not.
     try:
@@ -691,7 +696,7 @@ def main():
         print('wxPython not installed: wx DisplayPanel checks not run')
     else:
         test_png_warning_suppressed_image_loading()
-        test_readability_blur_dim_mapping_and_cache()
+        test_readability_blur_cache()
     print('Background pipeline smoke test passed')
 
 

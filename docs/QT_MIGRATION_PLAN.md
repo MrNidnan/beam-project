@@ -169,6 +169,33 @@ installed.
 **Exit:** visual output unchanged (manual side-by-side screenshots on the
 three platforms); golden tests pass headless.
 
+**Status: done (macOS verified; Linux/Windows screenshots pending).** Notes:
+
+- `bin/core/render_model.py` has two stages:
+  - `build_scene(display_data, for_network=False)` covers everything that
+    doesn't depend on output size: which background layers to draw (resolved
+    path, colour, opacity, replace/clear, readability blur and dim), fade
+    multipliers, text and cover-art items in reflow order, blackout and the
+    message.
+  - `layout_render_frame(scene, w, h, measure, cover_art_size)` returns a
+    `RenderFrame` with fitted, positioned text lines, the cover-art rectangle
+    and the message panel geometry. The UI passes text measurement in as
+    `measure(FontSpec, text) -> (w, h)`.
+- The text-fitting and vertical safe-area code moved out of the wx panel
+  unchanged. `DisplayPanel.Draw` now builds a frame and calls `drawFrame`. The
+  panel still owns toolkit work only: decoding and scaling bitmaps, applying
+  fade channels, cover-art masks, and caching `wx.Font` objects.
+- `bin/network/schema.py` gets background, blackout and message from
+  `build_scene(..., for_network=True)`. The snapshot JSON is unchanged, so
+  `app.js` is untouched. The browser still lays out its own text from
+  `displayItems`, because it has no access to the native font metrics.
+- `scripts/smoke_render_frame.py` is the golden test, with the fixture in
+  `scripts/fixtures/render_frames.json`. To regenerate the fixture after an
+  intended layout change, run it with `--update`.
+- Parity check: the old and new wx panels rendered five scenes at two sizes
+  each to bitmaps on macOS, and the output was pixel-identical. Network
+  snapshots from the old and new schema code were also identical.
+
 ### Phase 3 — Qt shell and packaging (small–medium)
 
 1. Add `PySide6` to `requirements.txt` (pin a minor version, e.g. `6.8.*`).
