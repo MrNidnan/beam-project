@@ -10,12 +10,12 @@
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
-                               QPushButton, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+                               QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from bin.beamsettings import beamSettings
 from bin.core import rules as core_rules
 from bin.ui.qt.widgets.forms import signals_blocked
-from bin.ui.qt.widgets.listmodels import RecordListModel, ReorderTableView
+from bin.ui.qt.widgets.listmodels import RecordListModel, ReorderTableView, fit_to_rows
 
 HELP_STYLE = 'color: palette(mid);'
 ERROR_STYLE = 'color: #c0392b;'
@@ -193,13 +193,14 @@ class TryPanel(QGroupBox):
         self.table.verticalHeader().setDefaultSectionSize(self.table.fontMetrics().height() + 8)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
         self.table.horizontalHeader().setStretchLastSection(True)
+        fit_to_rows(self.table, extra=0)
         self.refreshButton = QPushButton('Refresh', self)
         top = QHBoxLayout()
         top.addWidget(self.songLabel, 1)
         top.addWidget(self.refreshButton)
         layout = QVBoxLayout(self)
         layout.addLayout(top)
-        layout.addWidget(self.table, 1)
+        layout.addWidget(self.table)
 
     def refresh(self, rules):
         song = None
@@ -247,6 +248,7 @@ class RulesPage(QWidget):
         self.table = ReorderTableView(self)
         self.table.setModel(self.model)
         self.table.horizontalHeader().hide()
+        fit_to_rows(self.table)
         self.table.selectionModel().currentRowChanged.connect(lambda current, _prev: self._select(current.row()))
 
         self.addButton = QPushButton('Add', self)
@@ -258,12 +260,6 @@ class RulesPage(QWidget):
         buttons.addWidget(self.deleteButton)
         buttons.addStretch(1)
 
-        left = QWidget(self)
-        left_layout = QVBoxLayout(left)
-        left_layout.setContentsMargins(0, 0, 0, 0)
-        left_layout.addWidget(self.table, 1)
-        left_layout.addLayout(buttons)
-
         editor_box = QGroupBox('Rule', self)
         self.editor = RuleEditor(editor_box, on_edited=self._rule_edited)
         editor_layout = QVBoxLayout(editor_box)
@@ -272,21 +268,14 @@ class RulesPage(QWidget):
         self.tryPanel = TryPanel(self._current_song, self)
         self.tryPanel.refreshButton.clicked.connect(self.refreshTry)
 
-        right = QWidget(self)
-        right_layout = QVBoxLayout(right)
-        right_layout.setContentsMargins(0, 0, 0, 0)
-        right_layout.addWidget(editor_box)
-        right_layout.addWidget(self.tryPanel, 1)
-
-        splitter = QSplitter(Qt.Vertical, self)
-        splitter.addWidget(left)
-        splitter.addWidget(right)
-        splitter.setChildrenCollapsible(False)
-        splitter.setSizes([220, 520])
-
+        # One column: the list is as tall as its rules, the page scrolls.
         layout = QVBoxLayout(self)
         layout.addWidget(intro)
-        layout.addWidget(splitter, 1)
+        layout.addWidget(self.table)
+        layout.addLayout(buttons)
+        layout.addWidget(editor_box)
+        layout.addWidget(self.tryPanel)
+        layout.addStretch(1)
 
         self._update_buttons()
 

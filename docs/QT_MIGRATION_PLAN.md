@@ -795,6 +795,17 @@ Windows/Linux desktops or round-tripped by hand through wx):**
 
 - All pages are real; `pages/placeholder.py` is gone. Each page sits in a
   scroll area, so pages never widen the window past the narrow fold.
+- **Layout change from Phase 5:** the preview moved under the page list (a
+  320 px sidebar, preview at 16:9), so the page gets the whole right side.
+  Under the preview, a caption reads "Live preview · Blackout · Message
+  (N s) · display hidden". Below 900 px the sidebar goes above the page,
+  with the list and the preview side by side. The splitter state is saved
+  under new `sidebar/…` keys in `qt-ui.ini`.
+- Lists and tables (rules, moods, text items, artist backgrounds, profiles,
+  DMX fixtures, *Try on current song*) are as tall as their rows plus one
+  empty row (`widgets/listmodels.fit_to_rows`). The page scrolls instead of
+  the list, and a new row shows without scrolling. Pages are one column, with
+  no inner splitters.
 - **Edits apply live.** Pages edit the settings dicts in place, call
   `markDirty()` and `MainWindow.applySettingsEdit()`: the preview repaints
   at once, and the song is reprocessed (rules, mood choice) 150 ms after the

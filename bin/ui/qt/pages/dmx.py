@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QBoxLayout, QComboBox, QDialog
 from bin.beamsettings import beamSettings
 from bin.core import dmx_palettes
 from bin.ui.qt.widgets.forms import signals_blocked
+from bin.ui.qt.widgets.listmodels import fit_to_rows
 
 HELP_STYLE = 'color: palette(mid);'
 ERROR_STYLE = 'color: #c0392b;'
@@ -228,6 +229,7 @@ class DMXPage(QWidget):
             box = QGroupBox(label, self)
             fixtures = QListWidget(box)
             fixtures.setSelectionMode(QAbstractItemView.ExtendedSelection)
+            fit_to_rows(fixtures)
             add = QPushButton('Add selected device', box)
             add.clicked.connect(lambda _c=False, k=key: self.addFixture(k))
             remove = QPushButton('Remove', box)
@@ -247,7 +249,7 @@ class DMXPage(QWidget):
             test.addWidget(run)
             layout = QVBoxLayout(box)
             layout.addLayout(row)
-            layout.addWidget(fixtures, 1)
+            layout.addWidget(fixtures)
             layout.addLayout(test)
             universes.addWidget(box)
             self._universes[key] = {'fixtures': fixtures, 'add': add, 'remove': remove, 'palette': palette,
@@ -256,9 +258,10 @@ class DMXPage(QWidget):
         layout = QVBoxLayout(self)
         layout.addWidget(self.olaWarning)
         layout.addWidget(library_box)
-        layout.addLayout(universes, 1)
+        layout.addLayout(universes)
         layout.addWidget(_hint('Fixture addresses follow each other: a fixture starts after the channels of '
                                'the one before it. Moods choose their colours on the Moods & Layout page.', self))
+        layout.addStretch(1)
         self.reloadFromSettings()
 
     def resizeEvent(self, event):

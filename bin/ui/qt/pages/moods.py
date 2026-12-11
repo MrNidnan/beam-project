@@ -21,8 +21,7 @@ import platform
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBoxLayout,
                                QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
-                               QScrollArea, QSlider, QSpinBox, QSplitter, QStackedWidget, QTabWidget, QVBoxLayout,
-                               QWidget)
+                               QSizePolicy, QSlider, QSpinBox, QStackedWidget, QTabWidget, QVBoxLayout, QWidget)
 
 from bin.beamsettings import beamSettings
 from bin.core import background_options as bg
@@ -30,7 +29,7 @@ from bin.core import moods as core_moods
 from bin.core.tags import first_token
 from bin.ui.qt.widgets.backgroundpicker import BackgroundPicker
 from bin.ui.qt.widgets.forms import signals_blocked
-from bin.ui.qt.widgets.listmodels import RecordListModel, ReorderTableView
+from bin.ui.qt.widgets.listmodels import RecordListModel, ReorderTableView, fit_to_rows
 from bin.ui.qt.widgets.pickers import ColourButton, FontPicker
 from bin.ui.qt.widgets.tokenedit import TokenLineEdit
 
@@ -77,12 +76,15 @@ def _set_combo(combo, value):
     combo.setCurrentIndex(max(0, index))
 
 
-def _scrolling(widget):
-    area = QScrollArea()
-    area.setWidgetResizable(True)
-    area.setFrameShape(QScrollArea.NoFrame)
-    area.setWidget(widget)
-    return area
+def _fit_current(stack):
+    """Let a QStackedWidget / QTabWidget take the height of its current page."""
+    pages = stack if isinstance(stack, QStackedWidget) else stack.findChild(QStackedWidget)
+    for index in range(pages.count()):
+        page = pages.widget(index)
+        vertical = QSizePolicy.Preferred if index == pages.currentIndex() else QSizePolicy.Ignored
+        page.setSizePolicy(QSizePolicy.Preferred, vertical)
+        page.updateGeometry()
+    stack.updateGeometry()
 
 
 ###############################################################################
@@ -280,7 +282,7 @@ class MoodLightingEditor(QWidget):
             column.addWidget(QLabel(label, self))
             fixtures = QListWidget(self)
             fixtures.setSelectionMode(QAbstractItemView.ExtendedSelection)
-            fixtures.setMaximumHeight(110)
+            fit_to_rows(fixtures, extra=0)
             palette = QComboBox(self)
             palette.setToolTip('Colour for the selected fixtures (all fixtures when none is selected)')
             palette.activated.connect(lambda _i, k=key: self._on_palette(k))
@@ -402,8 +404,7 @@ class MoodEditor(QWidget):
         self.textTable = ReorderTableView(texts_box)
         self.textTable.setModel(self.textModel)
         self.textTable.horizontalHeader().hide()
-        self.textTable.setMinimumHeight(110)
-        self.textTable.setMaximumHeight(190)
+        fit_to_rows(self.textTable)
         self.textTable.selectionModel().currentRowChanged.connect(
             lambda current, _prev: self._select_text(current.row()))
         self.addTextButton = QPushButton('Add', texts_box)
@@ -685,20 +686,21 @@ class MoodsPage(QWidget):
         placeholder.setAlignment(Qt.AlignCenter)
         self.editorStack = QStackedWidget(self)
         self.editorStack.addWidget(placeholder)
-        self.editorStack.addWidget(_scrolling(self.moodEditor))
-        self.editorStack.addWidget(_scrolling(self.artistEditor))
+        self.editorStack.addWidget(self.moodEditor)
+        self.editorStack.addWidget(self.artistEditor)
+        # Stacks size to their current page only (not the largest one).
+        self.editorStack.currentChanged.connect(lambda _i: _fit_current(self.editorStack))
+        self.tabs.currentChanged.connect(lambda _i: _fit_current(self.tabs))
 
-        splitter = QSplitter(Qt.Vertical, self)
-        splitter.addWidget(self.tabs)
-        splitter.addWidget(self.editorStack)
-        splitter.setChildrenCollapsible(False)
-        splitter.setStretchFactor(0, 1)
-        splitter.setStretchFactor(1, 2)
-        # The list needs a few rows; the editor gets the rest.
-        splitter.setSizes([250, 550])
+        # One column: the lists are as tall as their rows, and the whole page
+        # scrolls (the main window puts every page in a scroll area).
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(splitter)
+        layout.addWidget(self.tabs)
+        layout.addWidget(self.editorStack)
+        layout.addStretch(1)
+        _fit_current(self.editorStack)
+        _fit_current(self.tabs)
         self.reloadFromSettings()
 
     # ------------------------------------------------------------ moods tab
@@ -727,6 +729,7 @@ class MoodsPage(QWidget):
         self.moodTable = ReorderTableView(tab)
         self.moodTable.setModel(self.moodModel)
         self.moodTable.setColumnWidth(0, 160)
+        fit_to_rows(self.moodTable)
         self.moodTable.selectionModel().currentRowChanged.connect(
             lambda current, _prev: self._open_mood(current.row()))
 
@@ -743,7 +746,7 @@ class MoodsPage(QWidget):
         form = QFormLayout()
         form.addRow('Transition', transition)
         layout.addLayout(form)
-        layout.addWidget(self.moodTable, 1)
+        layout.addWidget(self.moodTable)
         layout.addWidget(_hint('When several moods match a song, the lowest one in the list wins. '
                                'Drag to reorder.', tab))
         layout.addLayout(buttons)
@@ -785,6 +788,7 @@ class MoodsPage(QWidget):
         self.artistTable = ReorderTableView(tab)
         self.artistTable.setModel(self.artistModel)
         self.artistTable.horizontalHeader().hide()
+        fit_to_rows(self.artistTable)
         self.artistTable.selectionModel().currentRowChanged.connect(
             lambda current, _prev: self._open_artist(current.row()))
 
@@ -801,7 +805,7 @@ class MoodsPage(QWidget):
         layout.addWidget(_hint('Artist backgrounds add an orchestra or artist image on top of the mood '
                                'background.', tab))
         layout.addLayout(settings)
-        layout.addWidget(self.artistTable, 1)
+        layout.addWidget(self.artistTable)
         layout.addLayout(buttons)
         return tab
 

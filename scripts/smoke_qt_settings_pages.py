@@ -195,6 +195,18 @@ def check_reload_writes_nothing(app, window, beamSettings):
           'opening and reloading every page writes nothing')
 
 
+def check_preview_caption(app, window):
+    window.onBlackout()
+    check('Blackout' in window.previewCaption.text() and window.previewWidget.lastFrame is not None,
+          'the preview caption says when the display is blacked out')
+    window.onBlackout()
+    window.showTempMessage('Last tanda', 30)
+    check('Message (30 s)' in window.previewCaption.text(), 'the preview caption counts the message down')
+    window.clearTempMessage()
+    check('Blackout' not in window.previewCaption.text() and 'Message' not in window.previewCaption.text(),
+          'the caption clears with the overrides')
+
+
 def check_player_page(app, window, beamSettings):
     page = window.playerPage
     check(page.testButton.text() == 'Test connection', 'the Player page has one Test connection button')
@@ -262,6 +274,9 @@ def check_rules_page(app, window, beamSettings):
           'Add appends the wx default rule')
     row = len(rules) - 1
     check(page.editor.rule() is rules[row], 'the new rule opens in the inline editor')
+    row_height = page.table.verticalHeader().defaultSectionSize()
+    check(page.table.height() >= row_height * (len(rules) + 1) and page.table.verticalScrollBar().maximum() == 0,
+          'the rule list grows with its rules and keeps one empty row (no scrolling to see a new rule)')
 
     user_choose(page.editor.typeCombo, 'Cortina')
     user_choose(page.editor.tagCombo, '%Genre')
@@ -511,6 +526,7 @@ def child():
         check(not any(type(page).__name__ == 'PlaceholderPage' for page in window.pages),
               'every settings page is available in Qt: ' + ', '.join(titles))
         check_reload_writes_nothing(app, window, beamSettings)
+        check_preview_caption(app, window)
         check_player_page(app, window, beamSettings)
         check_profiles_page(app, window, beamSettings)
         check_rules_page(app, window, beamSettings)

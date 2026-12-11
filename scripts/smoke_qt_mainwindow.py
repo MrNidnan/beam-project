@@ -73,7 +73,9 @@ def check_layout(window):
     expected = ['Player', 'Moods & Layout', 'Rules', 'Profiles'] + (['DMX'] if dmx_supported() else [])
     check(titles == expected, 'pages: ' + ', '.join(titles))
     check(window.pageList.count() == len(expected), 'page list matches the pages')
-    check(window.splitter.indexOf(window.previewBox) == 1, 'preview sits in the splitter next to the pages')
+    check(window.splitter.indexOf(window.sidebar) == 0 and window.splitter.indexOf(window.pageStack) == 1
+          and window.sidebar.isAncestorOf(window.previewBox) and window.sidebar.isAncestorOf(window.pageList),
+          'preview sits under the page list; the page gets the rest of the window')
     for row in range(window.pageList.count()):
         window.pageList.setCurrentRow(row)
         check(window.liveBar.isVisibleTo(window) and window.previewWidget.isVisibleTo(window),
@@ -100,10 +102,10 @@ def check_layout(window):
     window.resize(700, 700)
     window._apply_orientation()
     from PySide6.QtCore import Qt
-    check(window.splitter.orientation() == Qt.Vertical, 'narrow window folds the preview under the page')
+    check(window.splitter.orientation() == Qt.Vertical, 'narrow window puts the page list and preview above the page')
     window.resize(1200, 720)
     window._apply_orientation()
-    check(window.splitter.orientation() == Qt.Horizontal, 'wide window puts the preview beside the page')
+    check(window.splitter.orientation() == Qt.Horizontal, 'wide window puts the page list and preview beside the page')
 
 
 def check_session(app, window, beamSettings):

@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLi
                                QMessageBox, QPushButton, QVBoxLayout, QWidget)
 
 from bin.beamsettings import beamSettings
+from bin.ui.qt.widgets.listmodels import fit_to_rows
 
 CHANGED_STYLE = 'color: #b9770e; font-weight: bold;'
 HELP_STYLE = 'color: palette(mid);'
@@ -65,6 +66,7 @@ class ProfilesPage(QWidget):
         self.profileList = QListWidget(list_box)
         self.profileList.currentRowChanged.connect(lambda _row: self._update_buttons())
         self.profileList.itemDoubleClicked.connect(lambda _item: self.onSwitch())
+        fit_to_rows(self.profileList)
         self.switchButton = QPushButton('Switch to', list_box)
         self.switchButton.clicked.connect(self.onSwitch)
         self.createButton = QPushButton('New…', list_box)
@@ -78,14 +80,15 @@ class ProfilesPage(QWidget):
             list_buttons.addWidget(button)
         list_buttons.addStretch(1)
         list_layout = QVBoxLayout(list_box)
-        list_layout.addWidget(self.profileList, 1)
+        list_layout.addWidget(self.profileList)
         list_layout.addLayout(list_buttons)
 
         layout = QVBoxLayout(self)
         layout.addWidget(heading)
         layout.addWidget(intro)
         layout.addWidget(snapshot_box)
-        layout.addWidget(list_box, 1)
+        layout.addWidget(list_box)
+        layout.addStretch(1)
 
         self._profile_ids = []
         self.reloadFromSettings()

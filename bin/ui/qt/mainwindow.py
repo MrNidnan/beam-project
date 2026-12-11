@@ -4,8 +4,10 @@
 # Qt main window, in the Phase 4.5 layout (docs/QT_MIGRATION_PLAN.md):
 #
 #   live bar     player state, Display ▾ / Blackout / Message (every page)
-#   pages        Player, Moods & Layout, Rules, Profiles, DMX
-#   preview      the live display, next to the page (under it when narrow)
+#   sidebar      page list, and under it the live preview (16:9) with a
+#                caption for blackout / message; beside the list when narrow
+#   pages        Player, Moods & Layout, Rules, Profiles, DMX: the rest of the
+#                window (under the sidebar when narrow)
 #   status bar   profile, save state, network display
 #
 #   View  -> Display options, Sharing & history
@@ -22,7 +24,7 @@ import platform
 
 from PySide6.QtCore import QSettings, QSize, Qt
 from PySide6.QtGui import QAction, QActionGroup, QIcon, QKeySequence
-from PySide6.QtWidgets import (QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
+from PySide6.QtWidgets import (QBoxLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
                                QScrollArea, QSplitter, QStackedWidget, QVBoxLayout, QWidget)
 
 from bin.app import BeamSession
@@ -43,8 +45,9 @@ from bin.ui.qt.pages.rules import RulesPage
 from bin.ui.qt.pages.settingsforms import PlayerPage, SettingsFormDialog
 from bin.ui.qt.scheduler import QtScheduler
 
-# Below this width the preview folds under the page instead of beside it.
+# Below this width the sidebar (pages + preview) goes above the page.
 NARROW_WIDTH = 900
+SIDEBAR_WIDTH = 320
 AUTOSAVE_CHECK_MS = 2000
 # Edits on the Moods & Layout and Rules pages reach the display this long
 # after the last change (typing does not reprocess the song on every key).
@@ -64,6 +67,18 @@ class AspectBox(QWidget):
         self._child = child
         self._ratio = ratio
         child.setParent(self)
+        policy = self.sizePolicy()
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, width):
+        return int(round(width / self._ratio))
+
+    def sizeHint(self):
+        return QSize(SIDEBAR_WIDTH, self.heightForWidth(SIDEBAR_WIDTH))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -161,7 +176,7 @@ class MainWindow(QMainWindow):
         self.pageList = QListWidget(self)
         self.pageList.setObjectName('pageList')
         self.pageList.setIconSize(QSize(32, 32))
-        self.pageList.setMaximumWidth(170)
+        self.pageList.setMinimumWidth(150)
         self.pageStack = QStackedWidget(self)
 
         self.pages = []
@@ -175,24 +190,34 @@ class MainWindow(QMainWindow):
         self.pageList.currentRowChanged.connect(self._on_page_changed)
         self.pageList.setCurrentRow(0)
 
-        editor = QWidget(self)
-        editor_layout = QHBoxLayout(editor)
-        editor_layout.setContentsMargins(0, 0, 0, 0)
-        editor_layout.addWidget(self.pageList)
-        editor_layout.addWidget(self.pageStack, 1)
-
         self.previewWidget = create_display_widget(self.displayData, label='preview')
         self.previewBox = AspectBox(self.previewWidget, self)
         self.previewDragger = PreviewTextDragger(self.previewWidget, self.displayData, self._preview_edit_target,
                                                  self)
-        self.previewBox.setMinimumSize(240, 135)
+        self.previewBox.setMinimumSize(160, 90)
+        self.previewCaption = QLabel(self)
+        self.previewCaption.setAlignment(Qt.AlignCenter)
+        preview_panel = QWidget(self)
+        preview_layout = QVBoxLayout(preview_panel)
+        preview_layout.setContentsMargins(0, 0, 0, 0)
+        preview_layout.setSpacing(2)
+        preview_layout.addWidget(self.previewBox)
+        preview_layout.addWidget(self.previewCaption)
+        preview_layout.addStretch(1)
+
+        # Sidebar: the page list, the preview under it (beside it when narrow).
+        self.sidebar = QWidget(self)
+        self.sidebarLayout = QBoxLayout(QBoxLayout.TopToBottom, self.sidebar)
+        self.sidebarLayout.setContentsMargins(0, 0, 0, 0)
+        self.sidebarLayout.addWidget(self.pageList, 1)
+        self.sidebarLayout.addWidget(preview_panel)
 
         self.splitter = QSplitter(Qt.Horizontal, self)
         self.splitter.setChildrenCollapsible(False)
-        self.splitter.addWidget(editor)
-        self.splitter.addWidget(self.previewBox)
-        self.splitter.setStretchFactor(0, 3)
-        self.splitter.setStretchFactor(1, 2)
+        self.splitter.addWidget(self.sidebar)
+        self.splitter.addWidget(self.pageStack)
+        self.splitter.setStretchFactor(0, 0)
+        self.splitter.setStretchFactor(1, 1)
         self.splitter.splitterMoved.connect(lambda *_: self._save_splitter())
 
         central = QWidget(self)
@@ -266,7 +291,7 @@ class MainWindow(QMainWindow):
     # Window layout state (splitter, geometry)
     ###########################################################
     def _orientation_key(self):
-        return 'splitter/' + ('vertical' if self.splitter.orientation() == Qt.Vertical else 'horizontal')
+        return 'sidebar/' + ('vertical' if self.splitter.orientation() == Qt.Vertical else 'horizontal')
 
     def _restore_ui_state(self):
         geometry = self._uiState.value('window/geometry')
@@ -282,14 +307,19 @@ class MainWindow(QMainWindow):
         if self.splitter.orientation() == wanted and getattr(self, '_orientation_restored', False):
             return
         self.splitter.setOrientation(wanted)
+        self.sidebarLayout.setDirection(QBoxLayout.LeftToRight if wanted == Qt.Vertical else QBoxLayout.TopToBottom)
         self._orientation_restored = True
         state = self._uiState.value(self._orientation_key())
         if state is not None:
             self.splitter.restoreState(state)
         else:
-            # First run: give the preview a useful share of the window.
-            total = self.width() if wanted == Qt.Horizontal else self.height()
-            self.splitter.setSizes([int(total * 0.55), int(total * 0.45)])
+            # First run: a sidebar the width of a small preview; the page
+            # gets the rest.
+            if wanted == Qt.Horizontal:
+                self.splitter.setSizes([SIDEBAR_WIDTH, max(1, self.width() - SIDEBAR_WIDTH)])
+            else:
+                top = self.previewBox.heightForWidth(SIDEBAR_WIDTH) + 24
+                self.splitter.setSizes([top, max(1, self.height() - top)])
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -574,6 +604,7 @@ class MainWindow(QMainWindow):
             message_active = data.isTempMessageActive()
             remaining = data.getTempMessageSecondsRemaining() if message_active else 0
             self.liveBar.setMessageState(message_active, int(remaining + 0.999))
+            self._update_preview_caption(data.isBlackoutActive(), message_active, int(remaining + 0.999))
 
             save_state = 'saving…' if beamSettings.isDirty() else 'saved automatically'
             changed = beamSettings.hasChangesSinceProfileSave()
@@ -590,6 +621,18 @@ class MainWindow(QMainWindow):
                     dialog.refreshStatus()
         except Exception as e:
             logging.error(e, exc_info=True)
+
+    def _update_preview_caption(self, blackout, message_active, seconds):
+        parts = []
+        if blackout:
+            parts.append('Blackout')
+        if message_active:
+            parts.append('Message ({0} s)'.format(seconds))
+        if not self.displayWindow.isVisible():
+            parts.append('display hidden')
+        self.previewCaption.setText('Live preview' + (' · ' + ' · '.join(parts) if parts else ''))
+        self.previewCaption.setStyleSheet('color: #c0392b; font-weight: bold;' if (blackout or message_active)
+                                          else 'color: palette(mid);')
 
     def _network_text(self):
         active = self.session.networkService.active_listener()

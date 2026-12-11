@@ -14,6 +14,7 @@
 # The model reads the list through a callable on every access, because a
 # settings reload (profile switch, revert) replaces the lists.
 
+import shiboken6
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt, Signal
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableView
 
@@ -202,3 +203,59 @@ class ReorderTableView(QTableView):
         # so the view does not remove the source row afterwards.
         event.setDropAction(Qt.CopyAction)
         event.accept()
+
+
+###############################################################################
+# Lists and tables as tall as their rows
+###############################################################################
+def _row_height(view):
+    if isinstance(view, QTableView):
+        return view.verticalHeader().defaultSectionSize()
+    model = view.model()
+    if model is not None and model.rowCount() > 0:
+        height = view.sizeHintForRow(0)
+        if height > 0:
+            return height
+    return view.fontMetrics().height() + 6
+
+
+def _header_height(view):
+    if isinstance(view, QTableView) and not view.horizontalHeader().isHidden():
+        return view.horizontalHeader().sizeHint().height()
+    return 0
+
+
+def fit_to_rows(view, extra=1, min_rows=1):
+    """Make an item view exactly as tall as its rows plus `extra` empty rows.
+
+    The page scrolls instead of the list, and the empty row leaves room for
+    the next Add, so the new row shows without scrolling. Updates on every
+    insert, removal and reset. Returns the update function.
+    """
+    view.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+    view.setSizeAdjustPolicy(QAbstractItemView.AdjustIgnored)
+
+    def update(*_args):
+        # QListWidget / QTableWidget models outlive their view by a moment
+        # and report a reset while being destroyed.
+        if not shiboken6.isValid(view):
+            return
+        model = view.model()
+        rows = model.rowCount() if model is not None else 0
+        height = (_header_height(view) + _row_height(view) * (max(rows, min_rows) + extra)
+                  + 2 * view.frameWidth())
+        scroll_bar = view.horizontalScrollBar()
+        if view.horizontalScrollBarPolicy() != Qt.ScrollBarAlwaysOff and scroll_bar.maximum() > 0:
+            height += scroll_bar.sizeHint().height()
+        view.setFixedHeight(height)
+
+    def connect(model):
+        if model is None:
+            return
+        for signal in (model.rowsInserted, model.rowsRemoved, model.modelReset, model.layoutChanged):
+            signal.connect(update)
+
+    connect(view.model())
+    view._fitToRows = update
+    update()
+    return update
