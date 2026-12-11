@@ -1,23 +1,75 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 #
-# Qt main window: menu bar, status bar, display preview, Display/Blackout
-# controls and the shared core session. The remaining dialogs and the settings
-# pages are ported in Phases 5-6 (docs/QT_MIGRATION_PLAN.md).
+# Qt main window, in the Phase 4.5 layout (docs/QT_MIGRATION_PLAN.md):
+#
+#   live bar     player state, Display ▾ / Blackout / Message (every page)
+#   pages        Player, Moods & Layout, Rules, Profiles, DMX
+#   preview      the live display, next to the page (under it when narrow)
+#   status bar   profile, save state, network display
+#
+#   View  -> Display options, Sharing & history
+#   Help  -> Help, Troubleshooting (Tags, Log viewer, Log level), About
+#
+# Settings apply live and are saved automatically; only the network display
+# and the Icecast listener use an explicit Apply (see widgets/forms.py).
 
 import logging
 import os
+import platform
 
-from PySide6.QtGui import QAction, QIcon, QKeySequence
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QMainWindow, QMessageBox, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtCore import QSettings, QSize, Qt
+from PySide6.QtGui import QAction, QActionGroup, QIcon, QKeySequence
+from PySide6.QtWidgets import (QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
+                               QSplitter, QStackedWidget, QVBoxLayout, QWidget)
 
 from bin.app import BeamSession
 from bin.beamsettings import beamSettings
-from bin.beamutils import getBeamHomePath
-from bin.core.status import format_status_text
+from bin.beamutils import getBeamConfigPath, getBeamHomePath, setLogLevel
+from bin.core import settings_schema as schema
+from bin.ui.qt.dialogs.htmldialogs import about_dialog, help_dialog
+from bin.ui.qt.dialogs.logviewer import LogViewerWindow
+from bin.ui.qt.dialogs.messagedialog import ShowMessageDialog
+from bin.ui.qt.dialogs.tagsview import TagsWindow
 from bin.ui.qt.display.widget import create_display_widget
 from bin.ui.qt.display.window import DisplayWindow
+from bin.ui.qt.livebar import LiveBar
+from bin.ui.qt.pages.placeholder import PlaceholderPage
+from bin.ui.qt.pages.settingsforms import PlayerPage, SettingsFormDialog
 from bin.ui.qt.scheduler import QtScheduler
+
+# Below this width the preview folds under the page instead of beside it.
+NARROW_WIDTH = 900
+AUTOSAVE_CHECK_MS = 2000
+UI_STATE_FILE = 'qt-ui.ini'
+
+
+def dmx_supported():
+    return platform.system() in ('Linux', 'Darwin')
+
+
+class AspectBox(QWidget):
+    """Holds the preview at the display's aspect ratio (16:9), top-centred."""
+
+    def __init__(self, child, parent=None, ratio=16.0 / 9.0):
+        super().__init__(parent)
+        self._child = child
+        self._ratio = ratio
+        child.setParent(self)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        width = self.width()
+        height = int(round(width / self._ratio))
+        if height > self.height():
+            height = self.height()
+            width = int(round(height * self._ratio))
+        self._child.setGeometry((self.width() - width) // 2, 0, width, height)
+
+
+def _icon(name):
+    path = os.path.join(getBeamHomePath(), 'resources', 'icons', 'preferences', name)
+    return QIcon(path) if os.path.isfile(path) else QIcon()
 
 
 class MainWindow(QMainWindow):
@@ -26,7 +78,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle(beamSettings.getString("mainframetitle") + " V" + beamSettings.getString("version"))
         self.move(150, 150)
-        self.resize(960, 720)
+        self.resize(1100, 720)
 
         icon_path = os.path.join(getBeamHomePath(), 'resources', 'icons', 'icon_square', 'icon_square_256px.png')
         if os.path.isfile(icon_path):
@@ -36,56 +88,255 @@ class MainWindow(QMainWindow):
         self.session = BeamSession(self, self.scheduler)
         self.displayData = self.session.displayData
         self._closed = False
-
-        self._build_menus()
-
-        self.statusLabel = QLabel('Initializing...')
-        self.statusBar().addWidget(self.statusLabel, 1)
+        self._logViewer = None
+        self._tagsWindow = None
+        self._formDialogs = {}
+        # Window layout only (never the settings files, which stay shared with wx).
+        self._uiState = QSettings(os.path.join(getBeamConfigPath(), UI_STATE_FILE), QSettings.IniFormat)
 
         self.displayWindow = DisplayWindow(self.displayData)
         self.displayWindow.visibilityChanged.connect(self._on_display_visibility_changed)
 
+        self._build_live_bar()
+        self._build_body()
+        self._build_status_bar()
+        self._build_menus()
+
+        # Temporary message: one-shot expiry plus a 1 s countdown tick.
+        self.messageTimer = self.scheduler.create_timer(self.onMessageExpired)
+        self.statusTimer = self.scheduler.create_timer(self.onStatusTick)
+        self.autosaveTimer = self.scheduler.repeat(AUTOSAVE_CHECK_MS, self.autosave)
+
+        self._restore_ui_state()
+        self.session.start()
+        self.updateStatusBar()
+        logging.info("Beam started (Qt)")
+
+    ###########################################################
+    # Layout
+    ###########################################################
+    def _build_live_bar(self):
+        self.liveBar = LiveBar(self)
+        self.liveBar.displayToggled.connect(self.onDisplay)
+        self.liveBar.fullScreenRequested.connect(self.onFullScreen)
+        self.liveBar.screenRequested.connect(self.onShowOnScreen)
+        self.liveBar.blackoutToggled.connect(self.onBlackout)
+        self.liveBar.messageClicked.connect(self.onMessage)
+
+    def _build_pages(self):
+        pages = [
+            (PlayerPage(self.session, self.scheduler, on_changed=self.onSettingChanged), '1-BasicSettings32.png'),
+            (PlaceholderPage('Moods & Layout', 'Moods decide what the display shows for each song: '
+                             'background, text items and lighting. Artist backgrounds live here too.'),
+             '3-Moods32.png'),
+            (PlaceholderPage('Rules', 'Rules correct or rewrite tags before they are displayed.'),
+             '4-Rules32.png'),
+            (PlaceholderPage('Profiles', 'Profiles are named snapshots of all settings, e.g. one per venue.'),
+             '7-Profiles32.png'),
+        ]
+        if dmx_supported():
+            pages.append((PlaceholderPage('DMX', 'DMX lighting: devices, universes and colour palettes.'),
+                          '6-DMXcontrols32.png'))
+        return pages
+
+    def _build_body(self):
+        self.pageList = QListWidget(self)
+        self.pageList.setObjectName('pageList')
+        self.pageList.setIconSize(QSize(32, 32))
+        self.pageList.setMaximumWidth(170)
+        self.pageStack = QStackedWidget(self)
+
+        self.pages = []
+        for page, icon_name in self._build_pages():
+            self.pages.append(page)
+            self.pageStack.addWidget(page)
+            QListWidgetItem(_icon(icon_name), page.title, self.pageList)
+        self.playerPage = self.pages[0]
+        self.pageList.currentRowChanged.connect(self._on_page_changed)
+        self.pageList.setCurrentRow(0)
+
+        editor = QWidget(self)
+        editor_layout = QHBoxLayout(editor)
+        editor_layout.setContentsMargins(0, 0, 0, 0)
+        editor_layout.addWidget(self.pageList)
+        editor_layout.addWidget(self.pageStack, 1)
+
         self.previewWidget = create_display_widget(self.displayData, label='preview')
+        self.previewBox = AspectBox(self.previewWidget, self)
+        self.previewBox.setMinimumSize(240, 135)
 
-        self.displayButton = QPushButton('Display')
-        self.displayButton.clicked.connect(self.onDisplay)
-        self.blackoutButton = QPushButton('Blackout')
-        self.blackoutButton.clicked.connect(self.onBlackout)
+        self.splitter = QSplitter(Qt.Horizontal, self)
+        self.splitter.setChildrenCollapsible(False)
+        self.splitter.addWidget(editor)
+        self.splitter.addWidget(self.previewBox)
+        self.splitter.setStretchFactor(0, 3)
+        self.splitter.setStretchFactor(1, 2)
+        self.splitter.splitterMoved.connect(lambda *_: self._save_splitter())
 
-        buttons = QHBoxLayout()
-        buttons.addStretch(1)
-        buttons.addWidget(self.displayButton)
-        buttons.addWidget(self.blackoutButton)
-
-        central = QWidget()
+        central = QWidget(self)
         layout = QVBoxLayout(central)
-        layout.addWidget(self.previewWidget, 1)
-        layout.addLayout(buttons)
+        layout.setContentsMargins(4, 0, 4, 4)
+        layout.addWidget(self.liveBar)
+        layout.addWidget(self.splitter, 1)
         self.setCentralWidget(central)
 
-        self.session.start()
-        logging.info("Beam started (Qt)")
+    def _build_status_bar(self):
+        self.profileLabel = QLabel(self)
+        self.networkLabel = QLabel(self)
+        self.statusBar().addWidget(self.profileLabel, 1)
+        self.statusBar().addPermanentWidget(self.networkLabel)
 
     def _build_menus(self):
         file_menu = self.menuBar().addMenu('&File')
         exit_action = QAction('E&xit', self)
         exit_action.setShortcut(QKeySequence.Quit)
+        exit_action.setMenuRole(QAction.QuitRole)
         exit_action.setStatusTip('Terminate the program')
         exit_action.triggered.connect(self.close)
         file_menu.addAction(exit_action)
 
+        view_menu = self.menuBar().addMenu('&View')
+        display_options = QAction('&Display options…', self)
+        display_options.triggered.connect(lambda: self.openFormDialog(schema.PAGE_DISPLAY))
+        view_menu.addAction(display_options)
+        sharing = QAction('&Sharing && history…', self)
+        sharing.triggered.connect(lambda: self.openFormDialog(schema.PAGE_SHARING))
+        view_menu.addAction(sharing)
+        view_menu.addSeparator()
+        toggle_display = QAction('Show/hide &display', self)
+        toggle_display.triggered.connect(self.onDisplay)
+        view_menu.addAction(toggle_display)
+        full_screen = QAction('Display &full screen', self)
+        full_screen.setShortcut(QKeySequence(Qt.Key_F11))
+        full_screen.triggered.connect(lambda: self.onFullScreen(not self.displayWindow.isFullScreen()))
+        view_menu.addAction(full_screen)
+
         help_menu = self.menuBar().addMenu('&Help')
+        help_action = QAction('Beam &help', self)
+        help_action.setShortcut(QKeySequence.HelpContents)
+        help_action.triggered.connect(lambda: help_dialog(self).exec())
+        help_menu.addAction(help_action)
+
+        troubleshooting = help_menu.addMenu('&Troubleshooting')
+        tags_action = QAction('&Tags…', self)
+        tags_action.triggered.connect(self.onOpenTags)
+        troubleshooting.addAction(tags_action)
+        log_action = QAction('&Log viewer…', self)
+        log_action.triggered.connect(self.onOpenLogViewer)
+        troubleshooting.addAction(log_action)
+        self.logLevelMenu = troubleshooting.addMenu('Log &level')
+        self.logLevelGroup = QActionGroup(self)
+        for level in schema.LOG_LEVELS:
+            action = QAction(level, self.logLevelGroup)
+            action.setCheckable(True)
+            action.triggered.connect(lambda _checked=False, value=level: self.setLogLevel(value))
+            self.logLevelMenu.addAction(action)
+        self.logLevelMenu.aboutToShow.connect(self._sync_log_level_menu)
+
+        help_menu.addSeparator()
         about_action = QAction('&About', self)
+        about_action.setMenuRole(QAction.AboutRole)
         about_action.setStatusTip('Information about this program')
         about_action.triggered.connect(self.onAbout)
         help_menu.addAction(about_action)
 
+    ###########################################################
+    # Window layout state (splitter, geometry)
+    ###########################################################
+    def _orientation_key(self):
+        return 'splitter/' + ('vertical' if self.splitter.orientation() == Qt.Vertical else 'horizontal')
+
+    def _restore_ui_state(self):
+        geometry = self._uiState.value('window/geometry')
+        if geometry is not None:
+            self.restoreGeometry(geometry)
+        self._apply_orientation()
+
+    def _save_splitter(self):
+        self._uiState.setValue(self._orientation_key(), self.splitter.saveState())
+
+    def _apply_orientation(self):
+        wanted = Qt.Vertical if self.width() < NARROW_WIDTH else Qt.Horizontal
+        if self.splitter.orientation() == wanted and getattr(self, '_orientation_restored', False):
+            return
+        self.splitter.setOrientation(wanted)
+        self._orientation_restored = True
+        state = self._uiState.value(self._orientation_key())
+        if state is not None:
+            self.splitter.restoreState(state)
+        else:
+            # First run: give the preview a useful share of the window.
+            total = self.width() if wanted == Qt.Horizontal else self.height()
+            self.splitter.setSizes([int(total * 0.55), int(total * 0.45)])
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._apply_orientation()
+
+    def _on_page_changed(self, row):
+        self.pageStack.setCurrentIndex(row)
+        page = self.pageStack.widget(row)
+        if page is not None and hasattr(page, 'reloadFromSettings'):
+            page.reloadFromSettings()
+
+    ###########################################################
+    # Menus and dialogs
+    ###########################################################
     def onAbout(self):
-        QMessageBox.about(
-            self,
-            beamSettings.getString("mainframetitle"),
-            beamSettings.getString("mainframetitle") + " V" + beamSettings.getString("version"),
-        )
+        about_dialog(self).exec()
+
+    def onOpenLogViewer(self):
+        # Reuse one viewer: repeated clicks raise it instead of stacking copies.
+        if self._logViewer is not None:
+            self._logViewer.raise_()
+            self._logViewer.activateWindow()
+            return
+        self._logViewer = LogViewerWindow(beamSettings.getLogFilePath(), self, level=beamSettings.getLogLevel(),
+                                          on_level_changed=self.setLogLevel)
+        self._logViewer.destroyed.connect(lambda *_: setattr(self, '_logViewer', None))
+        self._logViewer.show()
+
+    def onOpenTags(self):
+        if self._tagsWindow is not None:
+            self._tagsWindow.raise_()
+            self._tagsWindow.activateWindow()
+            return
+        self._tagsWindow = TagsWindow(lambda: self.displayData.nowPlayingData.convDict, self)
+        self._tagsWindow.destroyed.connect(lambda *_: setattr(self, '_tagsWindow', None))
+        self._tagsWindow.show()
+
+    def openFormDialog(self, page):
+        dialog = self._formDialogs.get(page)
+        if dialog is None:
+            title = 'Display options' if page == schema.PAGE_DISPLAY else 'Sharing & history'
+            dialog = SettingsFormDialog(title, page, self.session, self.scheduler, self,
+                                        on_changed=self.onSettingChanged)
+            self._formDialogs[page] = dialog
+        else:
+            dialog.reloadFromSettings()
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+
+    def _sync_log_level_menu(self):
+        current = beamSettings.getLogLevel()
+        for action in self.logLevelGroup.actions():
+            action.setChecked(action.text() == current)
+
+    def setLogLevel(self, level):
+        try:
+            schema.SettingsAccess(beamSettings).set('log.level', level)
+            setLogLevel(level)
+            if self._logViewer is not None:
+                self._logViewer.setLevel(level)
+            self.updateStatusBar()
+        except schema.ValidationError as error:
+            logging.error(error)
+
+    def onSettingChanged(self, key, stored):
+        if key.startswith('display.'):
+            self.refreshDisplay()
+        self.updateStatusBar()
 
     ###########################################################
     # Display controls
@@ -97,18 +348,39 @@ class MainWindow(QMainWindow):
         except Exception as e:
             logging.error("PlayedHistory event failed: %s", e, exc_info=True)
 
+    def _open_display(self):
+        self.displayData.nowPlayingData.restartDisplayTimer()
+        self.displayData._display_time_expiry_refresh_done = False
+        self.displayData.refreshProcessedStateImmediately()
+        self.displayWindow.show()
+        self.displayWindow.raise_()
+        self.refreshDisplay()
+        self._logHistoryEvent('Display opened')
+
     def onDisplay(self):
         try:
             if self.displayWindow.isVisible():
                 self.displayWindow.hide()
             else:
-                self.displayData.nowPlayingData.restartDisplayTimer()
-                self.displayData._display_time_expiry_refresh_done = False
-                self.displayData.refreshProcessedStateImmediately()
-                self.displayWindow.show()
-                self.displayWindow.raise_()
-                self.refreshDisplay()
-                self._logHistoryEvent('Display opened')
+                self._open_display()
+            self.updateStatusBar()
+        except Exception as e:
+            logging.error(e, exc_info=True)
+
+    def onFullScreen(self, enabled):
+        try:
+            if enabled and not self.displayWindow.isVisible():
+                self._open_display()
+            self.displayWindow.setFullScreen(bool(enabled))
+            self.updateStatusBar()
+        except Exception as e:
+            logging.error(e, exc_info=True)
+
+    def onShowOnScreen(self, screen):
+        try:
+            if not self.displayWindow.isVisible():
+                self._open_display()
+            self.displayWindow.showOnScreen(screen)
             self.updateStatusBar()
         except Exception as e:
             logging.error(e, exc_info=True)
@@ -118,15 +390,59 @@ class MainWindow(QMainWindow):
         # metadata, timers or background rotation.
         try:
             blackout_active = self.displayData.toggleBlackout()
-            self.blackoutButton.setText("Resume" if blackout_active else "Blackout")
             self.refreshDisplay(reload_panels=False)
             self._logHistoryEvent('Blackout ON' if blackout_active else 'Blackout OFF / Resume')
             self.updateStatusBar()
         except Exception as e:
             logging.error(e, exc_info=True)
 
+    def onMessage(self):
+        # Message / Clear message toggle.
+        try:
+            if self.displayData.isTempMessageActive():
+                self.clearTempMessage()
+                return
+            dialog = ShowMessageDialog(self)
+            if dialog.exec() != ShowMessageDialog.Accepted:
+                return
+            self.showTempMessage(dialog.getMessageText(), dialog.getDurationSeconds())
+        except Exception as e:
+            logging.error(e, exc_info=True)
+
+    def showTempMessage(self, message_text, duration_seconds):
+        if not str(message_text or '').strip():
+            return
+        self.displayData.showTempMessage(message_text, duration_seconds)
+        self.refreshDisplay(reload_panels=False)
+        self._logHistoryEvent('Message shown: ' + message_text.strip())
+        self.messageTimer.stop()
+        self.messageTimer.start(int(max(1, duration_seconds)) * 1000, one_shot=True)
+        self.statusTimer.start(1000)
+        self.updateStatusBar()
+
+    def clearTempMessage(self, reason='cleared'):
+        try:
+            # Log only if a message was really active (no event spam).
+            was_active = self.displayData.isTempMessageActive()
+            self.messageTimer.stop()
+            self.statusTimer.stop()
+            self.displayData.clearTempMessage()
+            self.refreshDisplay(reload_panels=False)
+            if was_active:
+                self._logHistoryEvent('Message expired' if reason == 'expired' else 'Message cleared')
+            self.updateStatusBar()
+        except Exception as e:
+            logging.error(e, exc_info=True)
+
+    def onMessageExpired(self):
+        self.clearTempMessage(reason='expired')
+
+    def onStatusTick(self):
+        if not self.displayData.isTempMessageActive():
+            self.statusTimer.stop()
+        self.updateStatusBar()
+
     def _on_display_visibility_changed(self, visible):
-        self.displayButton.setText("Hide display" if visible else "Display")
         self.updateStatusBar()
 
     ###########################################################
@@ -147,22 +463,83 @@ class MainWindow(QMainWindow):
 
     def updateStatusBar(self):
         try:
-            self.statusLabel.setText(format_status_text(
-                self.displayData,
-                self.displayWindow.isVisible(),
-                beamSettings.getNetworkServiceEnabled(),
-            ))
+            data = self.displayData
+            self.liveBar.setPlayerState(beamSettings.getSelectedModuleName(), data.currentPlaybackStatus,
+                                        data.currentMoodName)
+            self.liveBar.setDisplayState(self.displayWindow.isVisible(), self.displayWindow.isFullScreen(),
+                                         self.displayWindow.screen())
+            self.liveBar.setBlackout(data.isBlackoutActive())
+            message_active = data.isTempMessageActive()
+            remaining = data.getTempMessageSecondsRemaining() if message_active else 0
+            self.liveBar.setMessageState(message_active, int(remaining + 0.999))
+
+            save_state = 'unsaved changes' if beamSettings.isDirty() else 'saved automatically'
+            self.profileLabel.setText('Profile: {0} · {1}'.format(beamSettings.getActiveProfileName() or '-',
+                                                                save_state))
+            self.networkLabel.setText('Network: ' + self._network_text())
+            for page in self.pages:
+                if hasattr(page, 'refreshStatus'):
+                    page.refreshStatus()
+            for dialog in self._formDialogs.values():
+                if dialog.isVisible():
+                    dialog.refreshStatus()
+        except Exception as e:
+            logging.error(e, exc_info=True)
+
+    def _network_text(self):
+        active = self.session.networkService.active_listener()
+        if active is None:
+            return 'off'
+        return active.address()
+
+    def reloadPreferencesPanels(self):
+        for page in self.pages:
+            try:
+                page.reloadFromSettings()
+            except Exception as e:
+                logging.error(e, exc_info=True)
+        for dialog in self._formDialogs.values():
+            dialog.reloadFromSettings()
+
+    ###########################################################
+    # Saving
+    ###########################################################
+    def autosave(self):
+        # Ordinary settings apply live; write them shortly after they change.
+        try:
+            if beamSettings.isDirty():
+                self.session.persistDirtySettings()
+                self.updateStatusBar()
         except Exception as e:
             logging.error(e, exc_info=True)
 
     ###########################################################
     # Shutdown
     ###########################################################
+    def _confirm_quit(self):
+        if not self.displayWindow.isVisible():
+            return True
+        answer = QMessageBox.question(self, 'Display shown', 'The display is shown. Quit Beam?',
+                                      QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        return answer == QMessageBox.Yes
+
     def closeEvent(self, event):
-        if not self._closed:
-            self._closed = True
-            self.scheduler.stop_all()
-            self.displayWindow.closeForExit()
-            # Saves dirty settings and stops the network service.
-            self.session.shutdown()
+        if self._closed:
+            event.accept()
+            return
+        if not self._confirm_quit():
+            event.ignore()
+            return
+        self._closed = True
+        self._uiState.setValue('window/geometry', self.saveGeometry())
+        self._save_splitter()
+        self._uiState.sync()
+        self.scheduler.stop_all()
+        for window in (self._logViewer, self._tagsWindow):
+            if window is not None:
+                window.close()
+        self.displayWindow.closeForExit()
+        # Saves dirty settings and stops the network service.
+        self.session.shutdown()
         event.accept()
+

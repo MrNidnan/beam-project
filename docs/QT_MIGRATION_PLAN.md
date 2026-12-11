@@ -673,6 +673,90 @@ Create `bin/ui/qt/widgets/` for shared pieces:
 **Exit:** Qt app can be used for a full session with the default settings
 (start, choose player, open display, blackout, message, close).
 
+**Status (implemented, offscreen-tested on macOS; not yet tried on real
+Windows/Linux desktops):**
+
+- `bin/ui/qt/mainwindow.py` uses the Phase 4.5 layout:
+  - **Live bar** (`livebar.py`): a state dot and "player · play state · mood",
+    then *Display ▾* (click to show or hide; the menu has full screen and the
+    list of screens), *Blackout*/*Resume*, and *Message*. While a message is
+    shown, the button reads "Clear message (N s)".
+  - **Pages:** Player, Moods & Layout, Rules, Profiles, and DMX on
+    Linux/macOS only, as in wx. The pages are a `QListWidget` +
+    `QStackedWidget`. Moods & Layout, Rules, Profiles and DMX are
+    placeholders that point to `--ui=wx` until Phase 6.
+  - **Preview:** in a `QSplitter`, kept at 16:9. Below 900 px of width it
+    moves under the page. Splitter sizes and the window geometry are saved
+    in `~/.beam/qt-ui.ini`, which holds only window state. The settings files
+    are not touched.
+  - **Menus:** View → *Display options…* and *Sharing & history…* (the
+    schema forms) and display show/hide/full screen (F11). Help → *Beam
+    help*, *Troubleshooting* (*Tags…*, *Log viewer…*, *Log level*) and
+    *About*.
+  - **Status bar:** "Profile: X · saved automatically / unsaved changes" and
+    the network display address. Dirty settings are written every 2 s
+    (`autosave`), so there is no *Save* button. Saving still means "save the
+    active profile", as in wx. The snapshot/revert profile model is Phase 6.2.
+  - **Quit:** asks for confirmation only while the display is shown (the old
+    `closedialog`/`onClose` behaviour).
+- Dialogs, in `bin/ui/qt/dialogs/`:
+  - `messagedialog.py`: *Show* stays disabled for an empty message.
+  - `htmldialogs.py`: About and Help in a `QTextBrowser`; links open in the
+    system browser.
+  - `logviewer.py`: tails the log through the new `bin/core/logtail.py`, and
+    also offers the log level.
+  - `tagsview.py`: the Tags view; it refreshes every 2 s while open.
+- Shared widgets, in `bin/ui/qt/widgets/`:
+  - `forms.py`: `SchemaForm` builds sections and rows from the settings
+    schema.
+    - Editors by field kind: check box, spin box, slider (with unit and
+      scale), percent, *Auto* + slider, line edit, path, choice.
+    - Live fields are written on a valid edit. Invalid input is shown under
+      the field and never stored.
+    - `reload()` never writes, because editors only report user input and
+      programmatic updates run with signals blocked.
+    - Staged groups get "Unapplied changes", *Apply*, *Revert*, an inline
+      result and a live status line. Apply runs the core transaction on a
+      worker and writes the settings only on success.
+  - `pickers.py`: `ElidedLabel`, `PathPicker` (editable or label + *Browse*),
+    `ColourButton` (round-trips the `FontColor` "(r, g, b, a)" text),
+    `FontPicker` (*Default (serif)* writes `""`; a font that is not installed
+    is kept) and `ImagePreviewLabel`.
+  - `timercombobox.py`: the slideshow interval chooser.
+  - `tokenedit.py`: `TokenLineEdit`, which completes `%Tokens` and shows each
+    token's value for the current song.
+  - `backgroundpicker.py`: the shared background picker. Moods get keep
+    (with readability), colour, image and slideshow; artist backgrounds get
+    image and slideshow. It writes the same keys as the wx editors, and an
+    artist background never gets a `BackgroundMode`. Choosing a file outside
+    the library asks whether to import it or keep the external path.
+    "Cover art" is not a stored background mode, so the picker does not offer
+    it; the cover-art fallback stays an artist-background setting.
+- Ahead of Phase 6.1: the Player page, *Sharing & history* and *Display
+  options* are already built from the schema. The Player page shows only the
+  selected player's fields, and the network display and the Icecast port use
+  the staged Apply/Revert. Still to do in 6.1: *Test connection*, the SMTC
+  source dropdown, and the Mixxx default-path hint.
+- New toolkit-neutral core modules, which the wx UI may adopt:
+  - `bin/core/tags.py`: the token list, values, and `first_token` for the
+    *Hide when* default;
+  - `bin/core/about.py`: the About HTML, now used by the wx About dialog too;
+  - `bin/core/logtail.py`: the log tail reader;
+  - `bin/core/colors.py`: the `FontColor` text format;
+  - `bin/core/background_options.py`: background modes, intervals and the
+    keys each mode writes.
+- `scripts/smoke_qt_mainwindow.py` runs offscreen with wx blocked. It is in
+  `run_smoke_tests.py` and the `build-qt` CI action. It checks:
+  - the layout and menus, and the narrow fold;
+  - a full session: choose a player, display, blackout, message, autosave and
+    close;
+  - that reload never writes;
+  - invalid input;
+  - the slider, percent and *Auto* encodings;
+  - network Apply: success, a busy port (the old listener and the settings
+    survive, and the error is shown inline), Revert and disable;
+  - every dialog and widget listed above.
+
 ### Phase 6 — Settings pages and editors (large)
 
 Port each page straight into its Phase 4.5 design. Each item is one PR. Its
