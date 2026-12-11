@@ -52,9 +52,11 @@ If neither holds, stop after Phase 2 and keep wx (Phases 1–2 still pay off).
 - **Core never imports a toolkit.** Everything outside `bin/ui/` (settings,
   display data, players, network, DMX, history) must import neither `wx` nor
   `PySide6`. A smoke test enforces it.
-- **Settings files are untouched.** `beamconfig.json`, profiles, moods,
-  `dmxdevicedefs.json` and background libraries stay byte-compatible in both
-  directions so users can switch `--ui` freely.
+- **Settings files stay compatible.** `beamconfig.json`, profiles, moods,
+  `dmxdevicedefs.json` and background libraries keep their keys and meaning
+  in both directions, so users can switch `--ui` freely. Until Phase 8, new
+  keys may be added (wx keeps keys it does not know), but none may be
+  renamed or removed (see Phase 4.5).
 - **Parity before default.** The Qt UI becomes the default only after the
   parity checklist (section 6) passes on all three platforms.
 - **Every phase merges to `development` and is releasable.**
@@ -335,33 +337,303 @@ Still open:
 - the OpenGL widget on Windows and Linux drivers. CI only exercises the
   raster path.
 
+### Phase 4.5 — Settings UX spec (small, decides Phases 5–6)
+
+Phases 5–6 rewrite every settings page. This phase settles the target design
+first, so that each page is ported straight into it, not ported 1:1 and then
+redesigned. The phase produces this section plus a settings schema in core;
+it ships no Qt pages.
+
+#### Problems in the current settings UI
+
+1. **Navigation.**
+   - There are seven sidebar pages, and Preview is one of them, so the
+     preview disappears while you edit.
+   - "Layout" holds Moods and Artist Backgrounds.
+   - "Tags" is a debug view.
+   - "Settings" mixes the player, logging, played history, the network
+     display and render tuning.
+2. **Player settings.** Every player's group is always visible, each one
+   labelled "Used only when X is selected", and each has its own *Run test*
+   button.
+3. **Five ways for a change to take effect:**
+   - most fields apply live;
+   - dirty settings are saved automatically;
+   - there is also a *Save* button;
+   - the network display has its own *Apply* button;
+   - the Icecast port says "Restart Beam after changing";
+   - and Profiles asks about "unsaved changes".
+
+   The network *Apply* button is there for a reason; see *Listeners keep an
+   explicit Apply* below.
+4. **Layout items are edited blind.**
+   - Position and size are bare numbers.
+   - Templates use raw `%Tokens` with no list to pick from.
+   - *Hide when* needs the token typed again.
+   - An empty *Font* silently means a serif font.
+5. **Ordering and conditions.**
+   - Moods and rules are ordered with an "order" spin box.
+   - The mood match condition (`Type`, `Field1..3`, `PlayState`) is hard to
+     read. The rules list already shows rules as sentences, but the editor
+     does not.
+6. **Three background editors** (mood, default layout, artist background),
+   each with its own browse, import and slideshow code.
+7. **Internal values are exposed.**
+   - Corner radius and feather take the text `'auto'` or a number.
+   - Outline alpha is a 0–255 number.
+   - The background cache limit is something users should not need to set.
+8. **Dead code.** `defaultlayoutpanel.py` (427 lines) is not shown: it is
+   commented out in `mainframe.py`.
+
+#### Compatibility limit while both UIs ship
+
+Until Phase 7, the JSON must keep working in wx:
+
+- **Allowed:** any change to how a setting is shown or edited, as long as it
+  writes the same JSON.
+- **Allowed:** new keys added to the settings file. `BeamSettings.dumpConfig`
+  writes the whole loaded dict back, so wx keeps keys it does not know.
+- **Not allowed:** renaming or removing keys, or changing their type or
+  meaning. That waits for Phase 8.
+
+Every item below fits inside this limit unless it is marked *new key*.
+
+#### Target design
+
+**Main window.**
+- A live bar stays visible at all times.
+- The preview stays visible next to the editor.
+- There are five pages instead of seven.
+
+```
+┌───────────────────────────────────────────────────────────────────────┐
+│ File  View  Help                                                      │
+├───────────────────────────────────────────────────────────────────────┤
+│ ● Foobar2000 · Playing · Mood: Vals   [Display ▾] [Blackout] [Message]│  ← live bar
+├──────────────┬────────────────────────────────────────────────────────┤
+│ ▸ Player     │                          │                             │
+│   Moods &    │      page editor         │     live preview            │
+│   Layout     │      (form / list)       │     (click to select,       │
+│   Rules      │                          │      drag to move)          │
+│   Profiles   │                          │                             │
+│   DMX        │                          │                             │
+├──────────────┴────────────────────────────────────────────────────────┤
+│ Profile: Milonga night · saved automatically · Network: 192.168.1.4   │
+└───────────────────────────────────────────────────────────────────────┘
+```
+
+- *Display ▾* opens or hides the display window. Its menu lists the screens
+  and the full-screen option.
+- *Message* opens the quick-message popover.
+- **Help → Troubleshooting** holds Tags (now-playing tags), the Log viewer
+  and the Log level.
+- **View → Sharing & history** (or a small dialog) holds the played history
+  and the network display.
+- On a narrow window the preview folds under the editor (a `QSplitter` that
+  remembers its sizes).
+
+**Player page.** Only the selected player's panel is shown, in a
+`QStackedWidget`. One *Test connection* button reports the detected app,
+the play state and the current metadata inline.
+
+```
+Media player   [ Foobar2000           ▾]
+               ┌ Beefweb URL  [http://localhost:8880/api/        ]
+               │ Username     [            ]  Password [        ]
+               └ [Test connection]  ✓ Playing — Di Sarli · El amanecer
+Refresh        ──●────── 4 s        Max tanda length  ──●── 4 songs
+```
+
+**One save behaviour.**
+- Ordinary fields apply live and save automatically. The *Save* button goes.
+- Invalid input is shown on the field and never stored.
+- A profile is an explicit snapshot: *Save to profile* and *Revert to
+  profile*. A dot in the status bar shows changes since the last profile
+  save, instead of a modal prompt.
+- **Exception: settings that open a network socket** keep an explicit
+  *Apply*, as described next.
+
+**Listeners keep an explicit Apply** (the network display and Icecast).
+
+Changing a listener live caused real bugs:
+- the network display leaked its port, and the port drifted between profiles
+  (`23692db`);
+- enabling or disabling the network display did not start or stop it
+  cleanly (`a1a1f56`);
+- the Icecast listener thread had problems of its own (`c78b2df`).
+
+Applying these fields live, even with a debounce, would bring those bugs
+back:
+- typing `8765` would try to bind ports 8, 87 and 876 on the way;
+- changing a spin box from code (a profile switch or a settings reload)
+  would fire change events and restart the socket.
+
+The rule for these two groups:
+
+- **Staged fields.** Edits to host, port or enable are held in the form. They
+  are not written to settings, and the running listener is not touched,
+  until *Apply* is pressed.
+  - The group shows "Unapplied changes", with *Apply* and *Revert*.
+  - The label "Restart Beam after changing" goes.
+- **Apply is one transaction, run in the core and off the UI thread** with
+  `run_in_worker`:
+  1. validate;
+  2. stop the old listener and wait until its socket is closed;
+  3. bind the new one;
+  4. only then write the settings and mark them dirty.
+- **Failure handling.** If binding fails (port in use, bad host), restart the
+  previous listener and report the error inline ("Port 8765 is in use"). The
+  settings stay unchanged.
+- **Status line.** The group always shows the live state, for example
+  "Listening on 192.168.1.4:8765 · 2 browsers" or "Stopped", so the user can
+  see what is running.
+- **Programmatic loads never apply.** A profile switch or a settings reload
+  fills the fields under `QSignalBlocker`. That is the Qt form of the wx
+  `_suspendFieldEvents` guard from `23692db`. Switching profile then runs
+  the same Apply transaction once, with the profile's values; it never fires
+  per-field restarts.
+
+**Moods & Layout page.**
+
+```
+Moods (drag to reorder)        │ Mood: Vals                                  │
+ ☑ Cortina                     │ When  [Genre ▾] [is ▾] [Vals, Vals Criollo] │
+ ☑ Vals                        │ Play state [Playing ▾]  Show for [0] s      │
+ ☑ Milonga                     │ Background  (shared picker, see below)      │
+ ☐ Last tanda                  │ Text items                                  │
+ ☑ Default (always last)       │  ☑ %Artist        ☑ %Title    [+ Add]       │
+Artist backgrounds  [Enable ☐] │ Lighting  U1 [■] U2 [■]                     │
+```
+
+- **Reordering.** Drag and drop changes the list order. Order already comes
+  from the list, so the schema does not change.
+- **Condition sentence.** The condition editor writes the same `Type`,
+  `Field1..3` and `PlayState` values.
+- **Text items.**
+  - Selecting an item on the list or on the preview opens its editor inline,
+    with no modal dialog.
+  - Dragging on the preview writes the same `Position` percentages, snapped
+    to whole numbers.
+  - Hit-testing comes from `RenderFrame.texts`, which already holds every
+    laid-out line.
+  - Template fields get a token picker with autocomplete. It shows sample
+    values from the current song (the data behind the Tags view).
+  - *Hide when* defaults to the first token in the template.
+  - Font uses a `QFontComboBox` with an explicit *Default (serif)* entry,
+    which writes `""`.
+- **Shared background picker** (`bin/ui/qt/widgets/backgroundpicker.py`):
+  keep existing / colour / image / slideshow (folder, interval, random) /
+  cover art, plus readability. The mood editor and the artist-background
+  editor both use it.
+
+**Rules page.**
+- Drag to reorder.
+- The editor switches its fields by rule type, with the condition written as
+  a sentence.
+- A *Try on current song* panel shows the tags before and after the rule.
+  Rules are pure core code, so this is a direct call.
+
+**Advanced display options** (moved under View → Display options).
+- Corner radius and feather are sliders with an *Auto* checkbox. They still
+  write `'auto'` or an int.
+- Outline opacity is shown in %, but still stored as 0–255.
+- The background cache limit is sized automatically and hidden. The key is
+  still written, for wx.
+
+**Display screen** (*new key*). `DisplayWindow.Screen` holds the screen name
+the display last went full screen on. The window reopens there; if that
+screen is missing, it uses the primary screen.
+
+#### Settings schema in core (`bin/core/settings_schema.py`)
+
+A declarative list of field descriptors. Each descriptor has:
+- a key path, type, range or choices, and default;
+- the label, help text and unit;
+- a visibility condition (for example `Module == 'Foobar2000'`);
+- an `apply` mode:
+  - `live` (the default) writes the value at once;
+  - `staged` belongs to a group with an *Apply* transaction, such as the
+    network display or the Icecast listener.
+
+Programmatic updates to a form never emit edits; this is enforced in the
+form helper, not left to each page.
+
+The Qt helpers in `bin/ui/qt/widgets/` (Phase 5) build forms from it.
+Validation lives there too, so wx, Qt and later the web UI all use the same
+rules. This replaces most of `basicsettingspanel.py`'s 1362 lines. Lists
+(moods, rules, DMX palettes) keep their own model classes; the schema covers
+their detail forms.
+
+#### Deliverables
+
+- [ ] This section reviewed and agreed (the page layout and the save
+      behaviour are the decisions that matter).
+- [ ] `bin/core/settings_schema.py` covers the Player, Sharing & history and
+      Advanced pages, with a round-trip test: load, edit, dump, and the
+      unchanged keys stay byte-identical.
+- [ ] Core: one listener-apply transaction (stop, wait for the socket to
+      close, bind, roll back on failure), used by the network service and
+      the Icecast module. Smoke test: apply the same port repeatedly, switch
+      ports back and forth, apply a port that is in use. No leaked sockets,
+      the previous listener survives a failure, and the settings are
+      unchanged after a failure.
+- [ ] Wireframes above updated if review changes them; screenshots of the
+      real pages replace them during Phase 6.
+
+**Exit:** design agreed; the schema and its round-trip test merged; Phases
+5–6 below reference this section.
+
 ### Phase 5 — Main window and small dialogs (medium)
 
 Port in this order (smallest first, to settle patterns and the shared widget
 helpers): `messagedialog`, `closedialog`, `helpdialog`, `aboutdialog`,
-`logviewerdialog`, `timercombobox`, then `mainframe` (menu, status bar,
-Settings list-book → `QListWidget` + `QStackedWidget`, display preview).
+`logviewerdialog`, `timercombobox`, then `mainframe`. Build `mainframe` in
+the Phase 4.5 layout:
+- the live bar;
+- five pages in a `QListWidget` + `QStackedWidget`;
+- the preview in a `QSplitter`;
+- the Help → Troubleshooting and View menus;
+- the status bar showing the profile and the save state.
 
-Create `bin/ui/qt/widgets/` for shared pieces: labelled form rows, colour
-picker button, font picker, file/folder picker with elided path label,
-image-preview label.
+Create `bin/ui/qt/widgets/` for shared pieces:
+- schema-driven form rows (Phase 4.5 settings schema);
+- a colour picker button and a font picker (`QFontComboBox` + *Default*);
+- a file/folder picker with an elided path label;
+- an image-preview label;
+- the shared background picker;
+- a `%Token` line edit with autocomplete.
 
 **Exit:** Qt app can be used for a full session with the default settings
 (start, choose player, open display, blackout, message, close).
 
 ### Phase 6 — Settings pages and editors (large)
 
-Port in this order; each item is one PR with its own parity check:
+Port each page straight into its Phase 4.5 design. Each item is one PR. Its
+parity check is behavioural: the same edits in wx and Qt produce the same
+JSON. Screenshots are not expected to match.
 
-1. `basicsettingspanel` (largest form; settles the form helpers)
-2. `profilespanel`, `tagspreviewpanel`
-3. `rulespanel` + `editruledialog` — rules as `QAbstractTableModel` + `QTableView`
-4. `moodspanel` + `editmooddialog` (`MoodEditorPanel`) + `editlayoutitemdialog`
-   — keep the current embedded-editor design and its save-on-switch rules
-5. `editartistbackgrounddialog` (`ArtistBackgroundEditorPanel`)
-6. `defaultlayoutpanel`
-7. `dmxcontrolspanel`, `adddmxdevicedialog`, `editdmxdevicedialog` — palette as
-   a model + `QTableView` with a 0–255 `QStyledItemDelegate`
+1. `basicsettingspanel`. It splits into the Player page, *Sharing & history*
+   and *Display options*, all built from the settings schema. The *Save* button
+   is removed. The network display and the Icecast port keep a staged
+   *Apply*/*Revert* backed by the core transaction, which replaces the
+   Icecast "restart Beam" note.
+2. `profilespanel` (snapshot plus *Revert to profile*). `tagspreviewpanel`
+   moves to Help → Troubleshooting.
+3. `rulespanel` + `editruledialog`: rules as a `QAbstractTableModel` and a
+   `QTableView`, with drag reordering, an inline editor and *Try on current
+   song*.
+4. `moodspanel` + `editmooddialog` (`MoodEditorPanel`) + `editlayoutitemdialog`:
+   - drag reordering and the condition sentence;
+   - inline text-item editor and token picker;
+   - selecting and dragging text items on the preview (one follow-up PR).
+   Keep the current save-on-switch rules.
+5. `editartistbackgrounddialog` (`ArtistBackgroundEditorPanel`), on the
+   shared background picker.
+6. `dmxcontrolspanel`, `adddmxdevicedialog`, `editdmxdevicedialog`: the palette
+   as a model and a `QTableView` with a 0–255 `QStyledItemDelegate`.
+
+`defaultlayoutpanel` is not ported. It is unused (commented out in
+`mainframe.py`) and is deleted with the wx code in Phase 7.
 
 **Exit:** every settings page available in Qt; editing in Qt and reopening in
 wx (and back) loses nothing.
@@ -373,6 +645,26 @@ wx (and back) loses nothing.
 2. Release N+1: if there are no blocking Qt issues, delete `bin/dialogs/`,
    `bin/ui/wx/`, the `wxPython` dependency and the wx CI jobs; update
    `BUILD.md`, `docs/BUILD_MACOS.md`, `DEVELOPER.md` and the wiki screenshots.
+   Update the user manual (`docs/*.md`, `docs/images/user-manual/`) for the
+   new page layout as part of Release N, not N+1.
+
+### Phase 8 — Settings schema clean-up (after wx is removed)
+
+Once only Qt writes the settings, fix the file format behind a one-time,
+versioned migration (with a backup of the old file):
+
+- `'True'`/`'False'` and `'yes'`/`'no'` strings become booleans; `'auto'` or a
+  number becomes `null` or an int.
+- The mood condition keys `Type`/`Field1..3` become named fields, for example
+  `{"match": {"field": "%Genre", "op": "is", "values": [...]}}`.
+- `MoodTransitionSpeed` becomes an int.
+- Keys that no code reads are dropped. At the time of writing these are
+  `DMXdevice`, `Configname`, `Comment` and `Author`; check again before
+  removing them.
+- Add `"SchemaVersion"` so later migrations are explicit.
+
+Profiles go through the same migration. Remove `--ui=wx` support for old
+files only after this ships.
 
 ---
 
@@ -419,10 +711,19 @@ App
 - [ ] Network display start/stop/port change from settings
 - [ ] DMX output (Linux/macOS), device add/edit/delete
 - [ ] Played History files written
-- [ ] Settings round-trip between `--ui=wx` and `--ui=qt`
+- [ ] Settings round-trip between `--ui=wx` and `--ui=qt` (same edits produce the same JSON; unknown keys survive wx)
 - [ ] High-DPI (150 %, 200 %) and mixed-DPI monitors
 - [ ] Linux X11 and Wayland, Windows 10/11, macOS (Apple Silicon + Intel)
 - [ ] Packaged one-file builds start in an acceptable time on all three OSes
+
+Usability (Phase 4.5 design)
+
+- [ ] Preview and live bar visible on every page; display/blackout/message reachable in one click
+- [ ] No Save button; ordinary changes apply live and survive a restart; invalid input never stored
+- [ ] Network display and Icecast: changes are held until *Apply*; Apply works without restarting Beam; a failed Apply keeps the old listener and settings; no port leak after repeated Apply or profile switches
+- [ ] Moods, rules and text items reorder by drag; text items move by dragging on the preview
+- [ ] Only the selected player's settings are shown; one *Test connection*
+- [ ] Display reopens full screen on the last-used screen
 
 ---
 
@@ -444,7 +745,7 @@ UI to port (Phases 4–6):
 | `rulespanel.py`, `editruledialog.py` | 551 | 6 |
 | `moodspanel.py`, `editmooddialog.py`, `editlayoutitemdialog.py` | 1818 | 6 |
 | `editartistbackgrounddialog.py` | 398 | 6 |
-| `defaultlayoutpanel.py` | 427 | 6 |
+| `defaultlayoutpanel.py` | 427 | not ported (unused; deleted in 7) |
 | `dmxcontrolspanel.py`, `adddmxdevicedialog.py`, `editdmxdevicedialog.py` | 773 | 6 |
 
 Unaffected: player modules (`bin/modules/**`), `nowplayingdata.py`,
@@ -464,4 +765,5 @@ Unaffected: player modules (`bin/modules/**`), `nowplayingdata.py`,
 | Wayland window placement (fullscreen on a given screen) | Use `QWindow.setScreen` + `showFullScreen`; test on GNOME and KDE |
 | Cross-thread UI calls from player/network threads | All core → UI calls go through `Scheduler.call_on_ui_thread`; lint for direct widget access from threads |
 | Long-lived branch rot | Phases 0–2 merge to `development` immediately; Qt code lives in `bin/ui/qt/` behind `--ui=qt`, also merged continuously |
-| Scope creep (redesign during port) | Port first at parity; UX redesigns are separate issues after Phase 7 |
+| Scope creep (redesign during port) | The redesign is fixed up front in Phase 4.5 and limited to that spec. Larger pieces (drag on the preview, token picker) are separate follow-up PRs after their page's basic port. File-format changes wait for Phase 8 |
+| Users relearn a new layout | Qt preview release first; updated manual and screenshots ship with the Qt default (Phase 7, Release N) |
