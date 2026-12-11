@@ -108,6 +108,29 @@ def check_layout(window):
     check(window.splitter.orientation() == Qt.Horizontal, 'wide window puts the page list and preview beside the page')
 
 
+def check_app_icon(app, window):
+    import tempfile
+    from PySide6.QtCore import QSize
+    from bin.ui.qt import appicon
+
+    icon = appicon.app_icon()
+    check(not icon.isNull() and not window.windowIcon().isNull(), 'the main window has the Beam icon')
+    check(not icon.pixmap(QSize(16, 16)).isNull() and not icon.pixmap(QSize(256, 256)).isNull(),
+          'the icon has small and large sizes for taskbars and docks')
+    appicon.install_app_icon(app)
+    check(not app.windowIcon().isNull() and not window.displayWindow.windowIcon().isNull(),
+          'the application icon covers every window, the display window included')
+
+    data_home = tempfile.mkdtemp(prefix='beam-desktop-')
+    check(appicon.ensure_linux_desktop_entry(data_home), 'the Linux desktop entry is written')
+    entry = open(os.path.join(data_home, 'applications', 'beam.desktop'), encoding='utf-8').read()
+    check('Icon=beam' in entry and 'NoDisplay=true' in entry and 'Exec=' in entry,
+          'the desktop entry names the beam icon and stays out of the menus')
+    check(os.path.isfile(os.path.join(data_home, 'icons', 'hicolor', '256x256', 'apps', 'beam.png')),
+          'the hicolor icons are installed')
+    check(not appicon.ensure_linux_desktop_entry(data_home), 'an up-to-date desktop entry is not rewritten')
+
+
 def check_session(app, window, beamSettings):
     data = window.displayData
     bar = window.liveBar
@@ -403,6 +426,7 @@ def child():
 
     try:
         check_layout(window)
+        check_app_icon(app, window)
         check_session(app, window, beamSettings)
         check_forms(app, window, beamSettings)
         check_dialogs(app, window, beamSettings, temp_dir)

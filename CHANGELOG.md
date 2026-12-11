@@ -78,6 +78,11 @@ Downloads: `beam-win-v1.0.0.exe` and `beam-lin-v1.0.0` are the new interface;
 
 ### Fixed
 
+- The Beam icon now shows in the macOS Dock (also when running from source)
+  and in Linux taskbars and docks, including GNOME and KDE on Wayland, which
+  need a desktop entry: Beam keeps a hidden one in
+  `~/.local/share/applications/beam.desktop` (it does not appear in the
+  application menu). The display window gets the icon too.
 - Layout font colors are now parsed with `ast.literal_eval` instead of
   `eval`, so a malformed or malicious `FontColor` value in a profile JSON can
   no longer execute code; invalid values fall back to white.

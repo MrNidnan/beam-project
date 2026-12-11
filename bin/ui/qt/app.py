@@ -12,6 +12,7 @@ import sys
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
+from bin.ui.qt.appicon import install_app_icon
 from bin.ui.qt.mainwindow import MainWindow
 
 
@@ -19,6 +20,8 @@ def run(options):
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName('Beam')
     app.setOrganizationName('Beam')
+    # Taskbar / Dock icon for every Beam window (bin/ui/qt/appicon.py).
+    install_app_icon(app)
 
     main_window = MainWindow()
     main_window.show()
