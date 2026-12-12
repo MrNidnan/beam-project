@@ -93,6 +93,9 @@ class AddDMXdeviceDialog(wx.Dialog):
         self.vbox.Add(self.hbox, flag=wx.ALIGN_RIGHT)
 
         self.panel.SetSizer(self.vbox)
+        sizer = wx.BoxSizer(wx.VERTICAL)
+        sizer.Add(self.panel, 1, wx.EXPAND)
+        self.SetSizerAndFit(sizer)
 
     # Crates fields and sets values
     #
@@ -116,18 +119,19 @@ class AddDMXdeviceDialog(wx.Dialog):
         if not (self.DeviceNameField.GetValue() and self.DeviceNameField.GetValue().strip()):
             errormessage = "Device name cannot be empty."
             vetted = 0
-        if not (self.DevicePaletteSizeField.GetValue() and self.DevicePaletteSizeField.GetValue().strip()):
-            self.DevicePaletteSizeField.SetValue("0")
-        if  (int(self.DevicePaletteSizeField.GetValue()) < 3) or (30 < int(self.DevicePaletteSizeField.GetValue())):
-            errormessage = "Palette size cannot be less than 3 or bigger than 30."
+        try:
+            paletteSize = int(self.DevicePaletteSizeField.GetValue())
+        except ValueError:
+            paletteSize = 0
+        if not 3 <= paletteSize <= 30:
+            errormessage = "Palette size must be a whole number between 3 and 30."
             vetted = 0
 
         if vetted==1:
-            self.EditDMXdeviceButton = EditDMXdeviceDialog(self, -1, self.DeviceNameField.GetValue(), self.DevicePaletteSizeField.GetValue(), "Add", beamSettings)
-            self.EditDMXdeviceButton.Show()
-            #self.Close()
-            if self.EditDMXdeviceButton.ShowModal() == wx.ID_OK:
-                self.EditDMXdeviceButton.Destroy()
+            dialog = EditDMXdeviceDialog(self, -1, self.DeviceNameField.GetValue(), paletteSize, "Add", beamSettings)
+            result = dialog.ShowModal()
+            dialog.Destroy()
+            if result == wx.ID_OK:
                 self.EndModal(wx.ID_OK)
 
         else:

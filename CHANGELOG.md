@@ -2,6 +2,22 @@
 
 All notable changes in this fork are documented in this file.
 
+## v0.9.5 - 2026-12-11
+
+### Added
+
+- DMX device management: add, edit and save custom DMX fixtures with their colour palette
+  from `Settings > DMX` (Linux and macOS). Custom fixtures are stored in `~/.beam/dmxdevicedefs.json`.
+
+### Fixed
+
+- DMX profiles no longer reset after a settings restore; a universe whose fixture is missing
+  from the library is paused (address shown as `?`) instead of breaking the configuration.
+- Settings dialogs resize correctly.
+- Linux: Artist background dialog now sizes to its content, so the background picker is no longer cut off.
+- Linux: Edit DMX device dialog opens large enough to show the full palette grid without scrollbars.
+- Linux release executable now bundles `aiohttp` (plus `dbus-next` and `traktor_nowplaying`), so the network display works in the packaged build.
+
 ## v0.9.4 - 2026-06-22
 
 ### Added
