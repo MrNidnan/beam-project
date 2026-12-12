@@ -183,7 +183,7 @@ jobs:
           }
 
       - name: Upload Windows artifact
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: ${{ needs.prepare.outputs.wx_windows_artifact_name }}
           path: ${{ needs.prepare.outputs.wx_windows_artifact_path }}
@@ -233,7 +233,7 @@ jobs:
             beam.py
 
       - name: Upload Linux artifact
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: ${{ needs.prepare.outputs.wx_linux_artifact_name }}
           path: ${{ needs.prepare.outputs.wx_linux_artifact_path }}
@@ -311,7 +311,7 @@ jobs:
           }
 
       - name: Upload Qt artifact
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: beam-${{ matrix.label }}-${{ needs.prepare.outputs.release_tag }}
           path: |
@@ -331,25 +331,25 @@ jobs:
 
     steps:
       - name: Download Windows artifact (Qt)
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v7
         with:
           name: ${{ needs.prepare.outputs.windows_artifact_name }}
           path: release-artifacts
 
       - name: Download Linux artifact (Qt)
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v7
         with:
           name: ${{ needs.prepare.outputs.linux_artifact_name }}
           path: release-artifacts
 
       - name: Download Windows artifact (wx)
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v7
         with:
           name: ${{ needs.prepare.outputs.wx_windows_artifact_name }}
           path: release-artifacts
 
       - name: Download Linux artifact (wx)
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v7
         with:
           name: ${{ needs.prepare.outputs.wx_linux_artifact_name }}
           path: release-artifacts
@@ -388,25 +388,25 @@ jobs:
 
     steps:
       - name: Download Windows artifact (Qt)
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v7
         with:
           name: ${{ needs.prepare.outputs.windows_artifact_name }}
           path: release-artifacts
 
       - name: Download Linux artifact (Qt)
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v7
         with:
           name: ${{ needs.prepare.outputs.linux_artifact_name }}
           path: release-artifacts
 
       - name: Download Windows artifact (wx)
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v7
         with:
           name: ${{ needs.prepare.outputs.wx_windows_artifact_name }}
           path: release-artifacts
 
       - name: Download Linux artifact (wx)
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v7
         with:
           name: ${{ needs.prepare.outputs.wx_linux_artifact_name }}
           path: release-artifacts
