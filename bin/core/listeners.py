@@ -93,8 +93,20 @@ def describe_bind_error(error, config):
     if isinstance(error, socket.gaierror):
         return "Host '{0}' could not be resolved.".format(config.host)
     if code in (errno.EACCES, 13, 10013):
+        # Windows reports a port held by another program (our exclusive probe,
+        # or a socket bound with SO_EXCLUSIVEADDRUSE) and ports reserved by
+        # Windows (Hyper-V/WSL excluded ranges) as WSAEACCES, not as in use.
+        if _is_unprivileged_port(config.port):
+            return 'Port {0} is in use by another program or reserved by the system.'.format(config.port)
         return 'Permission denied for port {0} (ports below 1024 may need admin rights).'.format(config.port)
     return 'Could not listen on {0}: {1}'.format(config.address(), error)
+
+
+def _is_unprivileged_port(port):
+    try:
+        return int(port) >= 1024
+    except (TypeError, ValueError):
+        return False
 
 
 def _probe_host(host):
