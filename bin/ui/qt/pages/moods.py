@@ -757,6 +757,12 @@ class MoodsPage(QWidget):
         transition.addWidget(self.transitionCombo)
         transition.addWidget(self.transitionSlider, 1)
         transition.addWidget(self.transitionLabel)
+        self.songTransitionCombo = _combo(beamSettings.SONG_TRANSITIONS, tab)
+        self.songTransitionCombo.setToolTip(
+            'Between two songs that keep the same mood (a tanda).\n'
+            'Fade text: the text fades, the background stays as it is.\n'
+            'Same as moods: use the mood transition above.')
+        self.songTransitionCombo.activated.connect(self._on_song_transition)
 
         self.moodModel = RecordListModel(
             beamSettings.getMoods,
@@ -783,6 +789,7 @@ class MoodsPage(QWidget):
         layout = QVBoxLayout(tab)
         form = QFormLayout()
         form.addRow('Transition', transition)
+        form.addRow('Between songs', self.songTransitionCombo)
         layout.addLayout(form)
         layout.addWidget(self.moodTable)
         layout.addWidget(_hint('When several moods match a song, the lowest one in the list wins. '
@@ -852,8 +859,9 @@ class MoodsPage(QWidget):
         """Settings were replaced (profile switch, revert): rebuild, write nothing."""
         mood_row = self.moodTable.currentRow()
         artist_row = self.artistTable.currentRow()
-        with signals_blocked(self.transitionCombo, self.transitionSlider):
+        with signals_blocked(self.transitionCombo, self.transitionSlider, self.songTransitionCombo):
             _set_combo(self.transitionCombo, beamSettings.getMoodTransition())
+            _set_combo(self.songTransitionCombo, beamSettings.getSongTransition())
             try:
                 self.transitionSlider.setValue(int(beamSettings.getMoodTransitionSpeed()))
             except (TypeError, ValueError):
@@ -934,6 +942,10 @@ class MoodsPage(QWidget):
     def _on_transition(self, _index):
         beamSettings.setMoodTransition(self.transitionCombo.currentText())
         self._refresh_transition()
+        self._apply()
+
+    def _on_song_transition(self, _index):
+        beamSettings.setSongTransition(self.songTransitionCombo.currentText())
         self._apply()
 
     def _on_transition_speed(self, value):

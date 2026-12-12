@@ -64,7 +64,7 @@ dims the current background so text stays legible. See
 Beam can show an extra background layer based on the current artist or orchestra,
 blended over (or replacing) the mood background. Useful for a per-orchestra look.
 
-![Artist background mapping](../images/user-manual/beam_background_orchestra.png)
+![Artist backgrounds tab with matching fields, blend settings, and saved mappings](../images/user-manual/beam_artist_backgrounds.png)
 
 ## Cover art
 

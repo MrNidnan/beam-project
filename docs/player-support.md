@@ -5,7 +5,7 @@ module for that player — it does not mean every version has been heavily teste
 If you hit a problem, please report it:
 <https://github.com/MrNidnan/beam-project/issues>
 
-![Player selection dropdown in Beam settings](../images/user-manual/beam_1_media_selector.png)
+![Player page showing Foobar2000 settings and a successful connection test](../images/user-manual/beam_1_media_selector.png)
 
 Choose your player on the **Player** page, in **Media player**. Only that
 player's settings are shown under it, and they apply right away. **Test

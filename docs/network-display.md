@@ -31,7 +31,7 @@ devices can connect at the same time, with low latency.
 If the port is busy, Beam says so right there (for example `Port 8765 is in use
 by another program.`), keeps the previous setting running and saves nothing.
 
-![Network display settings with host, port, and the local URL](../images/user-manual/beam_network_settings.png)
+![Sharing & history dialog showing played history settings and the enabled network display with its host and port](../images/user-manual/beam_network_settings.png)
 
 The status bar of the main window shows the address (`Network: 192.168.1.50:8765`)
 while the service is running, and `Network: off` when it is not.

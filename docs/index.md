@@ -36,7 +36,7 @@ Foobar2000, VirtualDJ, JRiver, Mixxx, MediaMonkey, AIMP, iTunes, Spotify, Icecas
 and native macOS/Linux players. The **Now Playing** source follows almost any app
 through the operating system's media session — no account or API key needed.
 
-![Player selection in Beam settings](images/user-manual/beam_1_media_selector.png)
+![Beam Player page on Windows with Foobar2000 selected and a live preview](images/user-manual/beam_1_media_selector.png)
 
 See the full support matrix → [Player Support](player-support).
 
@@ -46,7 +46,7 @@ Moods switch the display style automatically based on the song or playback state
 A timed mood keeps a special layout on screen for a few seconds — perfect for a
 `LAST TANDA` cue that returns to normal on its own.
 
-![Mood editor](images/user-manual/beam_mood_editor.png)
+![Moods & Layout page showing mood conditions and the Transition and Between songs controls](images/user-manual/beam_moods_between_songs.png)
 
 More → [Moods and Backgrounds](moods-and-backgrounds).
 
@@ -56,7 +56,7 @@ Use solid colors, single images, or rotating slideshows. Add a per-orchestra
 background layer, or use album cover art as the background — with the real aspect
 ratio, optional outline, rounded corners, and opacity.
 
-![Artist background with cover art](images/user-manual/beam_artist_background.png)
+![Artist backgrounds tab showing cover art fallback, blend opacity, and artist mappings](images/user-manual/beam_artist_backgrounds.png)
 
 ## Browser and tablet display
 
@@ -83,7 +83,7 @@ More → [Live Display Controls](live-display-controls).
 Keep separate, named setups for different venues, DJs, or nights — a formal
 milonga, a practica, or a browser-only configuration.
 
-![Profiles screen](images/user-manual/beam_profiles.png)
+![Profiles page showing the active profile and saved profiles](images/user-manual/beam_profiles.png)
 
 ## Rules and played history
 
@@ -91,7 +91,7 @@ Rules clean up messy metadata: detect cortinas, split combined artist/title text
 ignore unwanted tracks, or trim trailing text from titles. Beam can also auto-save
 a setlist of every track you play as text, CSV, and a best-effort M3U8 playlist.
 
-![Rules panel](images/user-manual/beam_rules.png)
+![Rules page showing a Cut / Trim rule and its before and after results](images/user-manual/beam_rules.png)
 
 ## Documentation
 

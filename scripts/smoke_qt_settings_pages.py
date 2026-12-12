@@ -329,6 +329,15 @@ def check_moods_page(app, window, beamSettings):
     page.transitionSlider.setValue(2500)
     check(beamSettings.getMoodTransition() == 'Fade to black' and beamSettings.getMoodTransitionSpeed() == 2500,
           'the mood transition writes MoodTransition and MoodTransitionSpeed')
+    check(page.songTransitionCombo.currentText() == 'Fade text' == beamSettings.getSongTransition(),
+          'Between songs defaults to Fade text')
+    before = deepcopy(beamSettings.getConfigData())
+    user_choose(page.songTransitionCombo, 'Same as moods')
+    after = beamSettings.getConfigData()
+    changed = sorted(key for key in set(before) | set(after) if before.get(key) != after.get(key))
+    check(changed == ['SongTransition'] and after['SongTransition'] == 'Same as moods',
+          'Between songs writes only SongTransition')
+    user_choose(page.songTransitionCombo, 'Fade text')
 
     expected = deepcopy(moods[0])
     expected['Name'] = 'New Mood'

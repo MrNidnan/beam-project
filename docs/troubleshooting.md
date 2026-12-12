@@ -12,6 +12,8 @@ You can open it and follow it in real time in the built-in viewer:
 shows every tag Beam reads from the current song, which helps when a text or a
 rule does not show what you expect.
 
+![Tags dialog opened from Help > Troubleshooting with tag values for the current song](../images/user-manual/beam_troubleshoot_tags.png)
+
 ### Log level
 
 Log verbosity can be changed in `Help > Troubleshooting > Log level` (or in the

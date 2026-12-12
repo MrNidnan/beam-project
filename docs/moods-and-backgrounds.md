@@ -41,6 +41,25 @@ alignment, position and line limits. Drag a text on the preview to move it.
 
 ![Mood editor](../images/user-manual/beam_mood_editor.png)
 
+### Transitions
+
+Above the mood list:
+
+- **Transition** is used when the mood changes, for example from a tanda to the
+  cortina: *Fade to black*, *Fade directly* or *No transition*, with its
+  duration. A fade to black takes half the duration to reach black and the full
+  duration to come back.
+- **Between songs** is used when the song changes but the mood stays, as
+  between the songs of a tanda:
+  - *Fade text* (default): the old text fades out and the new one fades in, in
+    about a second. The background stays as it is.
+  - *Same as moods*: use the mood transition for every song.
+  - *No transition*: the text changes at once.
+
+Edits made in Beam show on the display at once, without a transition.
+
+![Moods & Layout page showing the Between songs control set to Fade text](../images/user-manual/beam_moods_between_songs.png)
+
 ## Timed moods (Show for)
 
 **Show for** is measured in seconds:
@@ -116,9 +135,11 @@ slideshow folder.
 
 ## Cover art as background
 
-Cover art / album art can be used as the artist background. It takes the default
-blend/replace mode and opacity; if you have defined a specific artist background,
-that one wins over cover art.
+On the **Artist backgrounds** tab, enable **Use cover art when no mapping
+matches** to use album art as a fallback. It uses the default blend or replace
+mode and opacity.
+
+![Artist backgrounds tab with the cover art fallback enabled](../images/user-manual/beam_artist_backgrounds.png)
 
 ![Cover art as background](../images/user-manual/beam_artist_background.png)
 

@@ -11,6 +11,7 @@
   "Updtime": 4000,
   "MoodTransition": "Fade to black",
   "MoodTransitionSpeed": "1500",
+  "SongTransition": "Fade text",
   "Logging": "True",
   "LogPath": "",
   "LogLevel": "Info",

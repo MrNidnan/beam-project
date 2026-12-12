@@ -72,6 +72,15 @@ Downloads: `beam-win-v1.0.0.exe` and `beam-lin-v1.0.0` are the new interface;
 
 ### Changed
 
+- Between songs of the same mood (a tanda) only the text fades now: the old
+  text fades out and the new one in, in about a second, and the background
+  stays as it is. Before, every song change faded the whole display in from
+  black. A new **Between songs** setting on the Moods & Layout page offers
+  *Fade text* (default), *Same as moods* or *No transition*. It is stored as
+  the new `SongTransition` key; older files and the previous interface keep
+  working.
+- Edits in Beam (moods, text items, rules, profiles) now show on the display at
+  once instead of restarting a fade each time.
 - (Previous interface) Settings > Layout redesign: "Moods" and "Artist Backgrounds" now live in a
   tab pane on the left, and selecting an item opens its editor embedded in the
   right column (the separate edit windows and the Edit buttons are gone).

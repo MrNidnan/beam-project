@@ -301,6 +301,20 @@ class BeamSettings:
         self._beamConfigData['MoodTransition'] = moodTransition
         self._markDirty()
 
+    # Transition between two songs that keep the same mood (new key in v1.0.0;
+    # missing in older files, which means the default).
+    SONG_TRANSITION_FADE_TEXT = 'Fade text'
+    SONG_TRANSITION_SAME_AS_MOODS = 'Same as moods'
+    SONG_TRANSITION_NONE = 'No transition'
+    SONG_TRANSITIONS = (SONG_TRANSITION_FADE_TEXT, SONG_TRANSITION_SAME_AS_MOODS, SONG_TRANSITION_NONE)
+
+    def getSongTransition(self):
+        value = self._beamConfigData.get('SongTransition', self.SONG_TRANSITION_FADE_TEXT)
+        return value if value in self.SONG_TRANSITIONS else self.SONG_TRANSITION_FADE_TEXT
+    def setSongTransition(self, songTransition):
+        self._beamConfigData['SongTransition'] = songTransition
+        self._markDirty()
+
     def getMoodTransitionSpeed(self):
         return self._beamConfigData['MoodTransitionSpeed']
     def setMoodTransitionSpeed(self, moodTransition):

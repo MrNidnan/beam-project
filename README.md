@@ -40,7 +40,7 @@ Changes apply right away and are saved automatically; there is no Save button.
 > [report](https://github.com/MrNidnan/beam-project/issues) anything the new one
 > does worse.
 
-![Screenshot: Beam main window with media player selection and preview visible](docs/images/user-manual/beam_1_media_selector.png)
+![Beam Player page on Windows with Foobar2000 selected and a live preview](docs/images/user-manual/beam_1_media_selector.png)
 
 If Beam shows the current song in the preview, you are ready to use it live.
 
@@ -108,7 +108,7 @@ Beam lets you change:
 - artist or orchestra overlays
 - profiles for different events or venues
 
-![Screenshot: Layout or mood settings page with a customized preview](docs/images/user-manual/beam_2_moods_and_layout.png)
+![Beam Moods & Layout page with the default mood selected and a live preview](docs/images/user-manual/beam_2_moods_and_layout.png)
 
 ## Live Display Controls
 
@@ -143,6 +143,8 @@ underneath. Nothing here is saved — everything resets to inactive when Beam st
 
 Beam can automatically keep a record of the songs you played during a session, so
 you have a setlist after each event. Turn it on in `View > Sharing & history…`.
+
+![Sharing & history dialog showing played history formats and network display settings](docs/images/user-manual/beam_network_settings.png)
 
 - **Auto-save played songs** — off by default. When on, Beam appends an entry
   whenever the current track changes. The same track is not logged twice in a row
