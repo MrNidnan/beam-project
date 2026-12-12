@@ -35,6 +35,14 @@ can switch between the new and the previous interface at any time.
   screen and full screen from the arrow next to `Display`; the display follows
   screens being unplugged and plugged back. On VMs or old graphics drivers, set
   `BEAM_QT_RENDERER=widget`.
+- **Bigger screens and projectors.** The gain grows with the resolution. A fade
+  frame at 1080p took 30.5 ms in the previous interface and takes 6.9 ms now;
+  at 4K it went from 123 ms (about 8 frames per second, one CPU core fully
+  busy) to 14.5 ms. Large TVs, 4K projectors and LED walls now get full,
+  smooth fades instead of stuttering, and the laptop stays cooler and quieter
+  while projecting. These numbers are from one Apple-silicon Mac with the GPU
+  turned off; with the GPU on, the CPU does even less. Between fades the
+  display draws nothing.
 - Played history and the network display moved to `View > Sharing & history…`;
   cover-art and other display tweaks to `View > Display options…`; Tags, the
   log viewer and the log level to `Help > Troubleshooting`.
@@ -78,6 +86,17 @@ Downloads: `beam-win-v1.0.0.exe` and `beam-lin-v1.0.0` are the new interface;
 
 ### Fixed
 
+- Windows: the full-screen display could get stuck on the cortina or the
+  previous song while the preview kept changing, until the display was hidden
+  and shown again (seen on Intel graphics with a projector over USB-C). The
+  full-screen display now keeps a 1-pixel border, Qt's documented workaround,
+  so Windows keeps showing every new frame. macOS and Linux are unchanged.
+- Fades now last the time set on the transition slider even when frames
+  arrive late (a busy laptop, or a projector with a different refresh rate
+  than the laptop screen). They used to advance a fixed step per frame, so
+  slow frames could stretch a fade to black to two or three times its length.
+  A fade to black still takes half the set time to reach black and the full
+  time to come back.
 - The Beam icon now shows in the macOS Dock (also when running from source)
   and in Linux taskbars and docks, including GNOME and KDE on Wayland, which
   need a desktop entry: Beam keeps a hidden one in

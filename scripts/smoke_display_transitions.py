@@ -79,6 +79,34 @@ def test_fade_to_black():
     print('ok - fade to black darkens, brightens and stops its timer')
 
 
+def test_late_frames_do_not_stretch_fades():
+    from bin.displaydata import beamSettings
+
+    # Every tick arrives 3x later than planned (vsync waits, a busy machine):
+    # the clock runs 3x faster than the timer schedule.
+    display_data, scheduler, frame = make_display_data()
+    scheduler.monotonic_ms = lambda: scheduler.now_ms * 3.0
+    with patch.object(beamSettings, 'getMoodTransitionSpeed', return_value=990):
+        display_data.currentTransition = 'FadeDirect'
+        display_data.initiateTransition()
+        # 990 ms of real time = 330 ms of ticks; counting ticks would need 990.
+        scheduler.advance(340)
+    assert display_data.alpha == 1.0, display_data.alpha
+    assert not display_data.transitionTimer.is_running()
+
+    display_data, scheduler, frame = make_display_data()
+    scheduler.monotonic_ms = lambda: scheduler.now_ms * 3.0
+    with patch.object(beamSettings, 'getMoodTransitionSpeed', return_value=990), \
+         patch.object(beamSettings, 'getMoodTransition', return_value='Fade to black'):
+        display_data.startTransition('MoodChange')
+        scheduler.advance(170)  # darken: 495 ms real
+        assert display_data.FadeDirection == 'In', display_data.FadeDirection
+        scheduler.advance(340)  # brighten: 990 ms real
+    assert display_data.red == 1.0, display_data.red
+    assert not display_data.transitionTimer.is_running()
+    print('ok - late frames do not stretch fades (they follow the clock)')
+
+
 def test_update_worker_round_trip():
     display_data, scheduler, frame = make_display_data()
     reads = []
@@ -108,6 +136,7 @@ def main():
 
     test_fade_direct()
     test_fade_to_black()
+    test_late_frames_do_not_stretch_fades()
     test_update_worker_round_trip()
     print('Display transition smoke test passed')
 

@@ -163,9 +163,13 @@ def test_display_window():
     from bin.ui.qt.display.widget import RasterDisplayWidget
     from bin.ui.qt.display.window import DisplayWindow
 
+    from bin.ui.qt.display import winfullscreen
+
     display_data = golden.make_display_data()
     window = DisplayWindow(display_data)
     check(isinstance(window.display, RasterDisplayWidget), 'offscreen platform uses the raster renderer')
+    check(not winfullscreen.applies() and not winfullscreen.request_border_in_full_screen(window),
+          'the Windows full-screen border is only requested on a real Windows display')
 
     visibility = []
     window.visibilityChanged.connect(visibility.append)

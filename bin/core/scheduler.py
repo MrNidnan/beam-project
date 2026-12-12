@@ -10,6 +10,7 @@
 
 import logging
 import threading
+import time
 
 
 class Timer:
@@ -36,6 +37,12 @@ class Scheduler:
     # wx renderer, which rebuilds bitmaps per frame; a UI that composites on
     # the GPU can lower it.
     animation_frame_ms = 33
+
+    def monotonic_ms(self):
+        """A clock for animations, in ms. Fades follow it rather than counting
+        timer ticks, so a fade lasts its configured time even when frames are
+        late (vsync waits, a busy machine)."""
+        return time.monotonic() * 1000.0
 
     def create_timer(self, callback):
         """Return a stopped Timer that calls callback() on the UI thread."""
@@ -116,6 +123,9 @@ class ManualScheduler(Scheduler):
         self._timers = []
         self._pending = []
         self._lock = threading.Lock()
+
+    def monotonic_ms(self):
+        return float(self.now_ms)
 
     def create_timer(self, callback):
         timer = ManualTimer(self, callback)

@@ -760,6 +760,12 @@ class DisplayData():
         duration_ms = max(1, int(beamSettings.getMoodTransitionSpeed()))
         self.transitionSpeed = TRANSITION_FRAME_MS
         self.delta = float(TRANSITION_FRAME_MS) / float(duration_ms)
+        # Each phase runs on the clock, not on the number of ticks: a late
+        # frame (vsync wait, busy machine) must not stretch the fade. The
+        # darken phase of a fade to black takes half the time, as before.
+        self._phaseStartMs = self.scheduler.monotonic_ms()
+        darken = self.currentTransition == 'FadeToBlack' and self.FadeDirection == 'Out'
+        self._phaseDurationMs = duration_ms / 2.0 if darken else float(duration_ms)
 
         # FADE DIRECTLY
         if self.currentTransition == 'FadeDirect':
@@ -863,6 +869,14 @@ class DisplayData():
         eased = 1.0 - (1.0 - scaled) * (1.0 - scaled)
         return max(0.0, min(1.0, eased))
 
+    def _phase_progress(self):
+        """0..1: how far the current fade phase is, by elapsed time."""
+        duration = max(1.0, float(getattr(self, '_phaseDurationMs', 1.0)))
+        start = getattr(self, '_phaseStartMs', None)
+        if start is None:
+            return 1.0
+        return max(0.0, min(1.0, (self.scheduler.monotonic_ms() - start) / duration))
+
     ########################################################
     # TIMER - USED for Fade directly and Fade to black
     ########################################################
@@ -881,7 +895,7 @@ class DisplayData():
     # Fade directly
     ########################################################
     def FadeImage(self):
-        self.alpha += self.delta
+        self.alpha = self._phase_progress()
         if self.alpha >= 1:
             self.alpha = 1.0
             self.transitionTimer.stop()
@@ -896,11 +910,10 @@ class DisplayData():
     ########################################################
     def FadeToBlackImage(self):
 
-        self.red -= 2 * self.delta
-        self.green -= 2 * self.delta
-        self.blue -= 2 * self.delta
+        progress = self._phase_progress()
+        self.red = self.green = self.blue = 1.0 - progress
 
-        if self.red >= 0 and self.red <= 1:
+        if progress < 1:
             self.triggerResizeBackground = True
             # Keep the new text hidden until the In phase fades it in.
             self.textAlpha = float(0.0)
@@ -919,11 +932,10 @@ class DisplayData():
             self.initiateTransition()
 
     def FadeBackImage(self):
-        self.red += self.delta
-        self.green += self.delta
-        self.blue += self.delta
+        progress = self._phase_progress()
+        self.red = self.green = self.blue = progress
 
-        if self.red >= 0 and self.red <= 1:
+        if progress < 1:
             self.triggerResizeBackground = True
             # Fade the text back in with the brightening background, but ramp it
             # faster so it becomes legible quickly instead of feeling sluggish.

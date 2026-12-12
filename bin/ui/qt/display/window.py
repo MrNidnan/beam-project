@@ -12,6 +12,9 @@
 # Screen hot-plug: when the screen showing the display goes away, the display
 # moves to the primary screen and stays full screen; when that screen comes
 # back, a full-screen display returns to it.
+#
+# Windows: a full-screen display gets a 1-pixel border, or some drivers stop
+# showing its new frames (see winfullscreen.py).
 
 import logging
 
@@ -19,6 +22,7 @@ from PySide6.QtCore import QTimer, Qt, Signal
 from PySide6.QtGui import QAction, QGuiApplication
 from PySide6.QtWidgets import QMenu, QVBoxLayout, QWidget
 
+from bin.ui.qt.display import winfullscreen
 from bin.ui.qt.display.widget import create_display_widget
 
 
@@ -36,6 +40,9 @@ class DisplayWindow(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.display)
+        # After the display widget is in place (an OpenGL child changes how
+        # Qt creates the native window), before the window is first shown.
+        winfullscreen.request_border_in_full_screen(self)
 
         # Name of the screen the user chose (or last went full screen on).
         self._preferred_screen_name = None
