@@ -40,17 +40,24 @@ runs:
           libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 \
           libxcb-xinerama0 libxcb-randr0 libxcb-render-util0 libxcb-image0 libxcb-xkb1 \
           libwayland-client0 libwayland-cursor0 libwayland-egl1
+        # Headers to build dbus-python from source (no wheels on PyPI); the
+        # Rhythmbox, Clementine, Banshee, Spotify and Strawberry modules use it.
+        sudo apt-get install -y build-essential pkg-config libdbus-1-dev libglib2.0-dev
 
     - name: Install Python dependencies
       shell: bash
       run: |
         # Everything in requirements.txt except wxPython (this build ships Qt
-        # only) and dbus-python (needs a C toolchain; MPRIS uses dbus-next).
-        grep -v -i -E '^(wxPython|dbus-python)' requirements.txt > "$RUNNER_TEMP/requirements-qt.txt"
+        # only). dbus-python is a Linux-only marker line and builds from source
+        # against the headers installed above.
+        grep -v -i -E '^wxPython' requirements.txt > "$RUNNER_TEMP/requirements-qt.txt"
         python -m pip install --upgrade pip setuptools wheel
         python -m pip install -r "$RUNNER_TEMP/requirements-qt.txt"
         python -m pip install pyinstaller
         python -c "import PySide6; print('PySide6', PySide6.__version__)"
+        if [ "$RUNNER_OS" = "Linux" ]; then
+          python -c "import dbus, dbus_next; print('dbus-python', dbus.__version__)"
+        fi
 
     - name: Check Qt platform plugins (Linux)
       if: runner.os == 'Linux'

@@ -29,16 +29,23 @@
 import logging
 
 # this will only get called by Linux modules
-# and dbus is only be available on Linux
-import dbus
+# and dbus is only be available on Linux. dbus-python is optional: without it
+# importing still works (bin/nowplayingdata.py loads every Linux player module
+# at startup) and each call raises, which the player modules already treat as
+# "PlayerNotRunning". MPRIS (bin/modules/lin/mprismodule.py) uses dbus-next.
+try:
+    import dbus
+except ImportError:
+    dbus = None
 
-# import importlib
-# dbus_specs = importlib.util.find_spec("dbus")
-# dbus = importlib.util.module_from_spec(dbus_specs)
-# dbus_specs.loader.exec_module(dbus)
+
+def _require_dbus():
+    if dbus is None:
+        raise RuntimeError('dbus-python is not installed')
 
 
 def getDbusSession(serviceStr, objectStr, ownerStr = None):
+    _require_dbus()
     sessBus = dbus.SessionBus()
     if ownerStr:
         sessBus.name_has_owner(ownerStr)
@@ -56,6 +63,7 @@ def getDbusPlayerValue(dbusSess, propertyStr, interfaceStr='org.freedesktop.DBus
 
 
 def getDbusInterface(dbusObj, interfaceStr):
+    _require_dbus()
     dbusInterface = dbus.Interface(dbusObj, interfaceStr)
     return dbusInterface
 

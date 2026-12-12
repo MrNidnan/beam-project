@@ -97,7 +97,7 @@ jobs:
             label: win
           - os: ubuntu-22.04
             label: lin
-          - os: macos-14
+          - os: macos-15
             label: mac
     runs-on: ${{ matrix.os }}
 
