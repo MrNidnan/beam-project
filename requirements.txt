@@ -2,7 +2,7 @@ wxPython
 # Qt UI (beam.py --ui=qt), being ported alongside wx; see
 # docs/QT_MIGRATION_PLAN.md. Essentials has every module Beam uses (Core, Gui,
 # Widgets, OpenGL) without the large Addons wheel.
-PySide6-Essentials==6.8.*
+PySide6-Essentials==6.10.*
 mutagen
 numpy
 aiohttp

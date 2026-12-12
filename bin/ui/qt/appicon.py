@@ -13,6 +13,8 @@
 #   (NoDisplay) ~/.local/share/applications/beam.desktop plus hicolor icons
 #   up to date, so the dock/taskbar shows the Beam icon. Nothing is added to
 #   the application menu.
+# - Windows: the taskbar picks its icon by AppUserModelID, so Beam sets its own
+#   ("BeamProject.Beam"); otherwise `python beam.py` shows the Python icon.
 
 import logging
 import os
@@ -56,6 +58,8 @@ def app_icon():
 
 def install_app_icon(app):
     """Set the application icon and app id; on Linux also the desktop entry."""
+    if platform.system() == 'Windows':
+        set_windows_app_user_model_id()
     icon = app_icon()
     if not icon.isNull():
         app.setWindowIcon(icon)
@@ -68,6 +72,28 @@ def install_app_icon(app):
             except Exception as e:  # never stop Beam for an icon
                 logging.warning("Beam: could not install the desktop entry for the taskbar icon: %s", e)
     return icon
+
+
+###############################################################################
+# Windows taskbar
+###############################################################################
+
+WINDOWS_APP_USER_MODEL_ID = 'BeamProject.Beam'
+
+
+def set_windows_app_user_model_id():
+    """Give the process its own AppUserModelID so the taskbar shows Beam.
+
+    The Windows taskbar groups buttons, and picks their icon, by
+    AppUserModelID. Without an explicit one, a Beam started as
+    `python beam.py` inherits python.exe's id and shows the Python icon even
+    though the window icon is set. Must run before the first window exists.
+    """
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(WINDOWS_APP_USER_MODEL_ID)
+    except Exception as e:  # never stop Beam for an icon
+        logging.warning("Beam: could not set the Windows AppUserModelID for the taskbar icon: %s", e)
 
 
 ###############################################################################

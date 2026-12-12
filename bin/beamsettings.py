@@ -886,7 +886,15 @@ class BeamSettings:
                     "BeamSettings.__setConfigData(): selected DMX device '" + self.getSelectedU2DMXdeviceName() + "' does not exist")
                 self.setSelectedU2DMXdeviceName(self._U2DMXdeviceName[0])
 
-            if self.getLogPath() == '':
+            logPath = self.getLogPath()
+            if logPath == '':
+                self.setLogPath(getBeamConfigPath())
+            elif not os.path.isdir(logPath) and not os.path.isdir(os.path.dirname(os.path.normpath(logPath))):
+                # A config copied from another machine or user account can carry
+                # an absolute LogPath (e.g. C:\Users\<other>\.beam) that cannot be
+                # created here; fall back to the default instead of stdout-only.
+                logging.warning("BeamSettings.__setConfigData(): log path '" + logPath
+                                + "' is unusable on this machine, using '" + getBeamConfigPath() + "'")
                 self.setLogPath(getBeamConfigPath())
             self._oladIsRunning = 0
         finally:

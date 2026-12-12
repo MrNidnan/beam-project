@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QApplication
 
 from bin.ui.qt.appicon import install_app_icon
 from bin.ui.qt.mainwindow import MainWindow
+from bin.ui.qt.wheelguard import install_wheel_guard
 
 
 def run(options):
@@ -22,6 +23,8 @@ def run(options):
     app.setOrganizationName('Beam')
     # Taskbar / Dock icon for every Beam window (bin/ui/qt/appicon.py).
     install_app_icon(app)
+    # Wheel only changes a field once it is focused (bin/ui/qt/wheelguard.py).
+    install_wheel_guard(app)
 
     main_window = MainWindow()
     main_window.show()
