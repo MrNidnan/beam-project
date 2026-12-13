@@ -19,6 +19,24 @@ except ImportError:
     web = None
 
 
+# Seconds a stopping server waits for open requests before closing them.
+SHUTDOWN_TIMEOUT = 1.0
+
+
+def _runner_takes_shutdown_timeout():
+    """True if AppRunner accepts shutdown_timeout (aiohttp 3.9+).
+
+    aiohttp 3.8 (e.g. Ubuntu 22.04's python3-aiohttp) takes it on TCPSite
+    instead. It does not reject it on AppRunner, but passes it on to every
+    connection handler, so every request fails while the port is bound.
+    """
+    import inspect
+    try:
+        return 'shutdown_timeout' in inspect.signature(web.BaseRunner.__init__).parameters
+    except (TypeError, ValueError):
+        return False
+
+
 class BeamNetworkService(object):
 
     def __init__(self):
@@ -237,7 +255,11 @@ class BeamNetworkService(object):
         app.router.add_get('/media/cover-art/current', self._handle_cover_art)
         app.router.add_static('/static/', self._get_static_directory())
 
-        self._runner = web.AppRunner(app, shutdown_timeout=1.0)
+        if _runner_takes_shutdown_timeout():
+            runner_options, site_options = {'shutdown_timeout': SHUTDOWN_TIMEOUT}, {}
+        else:
+            runner_options, site_options = {}, {'shutdown_timeout': SHUTDOWN_TIMEOUT}
+        self._runner = web.AppRunner(app, **runner_options)
         config = self._bind_config or self.configured_listener()
         bound = False
 
@@ -252,6 +274,7 @@ class BeamNetworkService(object):
                 # restart (e.g. after changing the port or relaunching Beam),
                 # which is what leaves "old" ports apparently still held.
                 reuse_address=True,
+                **site_options,
             )
             self._loop.run_until_complete(self._site.start())
             bound = True
@@ -281,6 +304,7 @@ class BeamNetworkService(object):
                 self._reset_runtime_state()
 
     async def _shutdown(self):
+        await self._finish_accepted_connections()
         clients = list(self._clients)
         # WebSocketResponse.close() sends a close frame and then waits (up to
         # ~10s by default) for the peer's acknowledgement. A browser tab that
@@ -326,6 +350,21 @@ class BeamNetworkService(object):
         # Stop run_forever() only after aiohttp teardown has completed.
         if self._loop is not None and not self._loop.is_closed():
             self._loop.call_soon(self._loop.stop)
+
+    @staticmethod
+    async def _finish_accepted_connections():
+        """Let connections that were just accepted finish their setup.
+
+        asyncio accepts a socket at once but sets up its transport (and the
+        aiohttp handler) in a task that runs a few loop turns later. If the
+        server closes first, that setup fails silently on Python < 3.12
+        (asyncio's Server._attach asserts the server is open) and leaves the
+        socket open, holding the port, until garbage collection. Giving these
+        tasks their turns before closing lets aiohttp see the connections and
+        close them in its shutdown.
+        """
+        for _ in range(3):
+            await asyncio.sleep(0)
 
     async def _close_client(self, client, code=1001, message=b''):
         try:

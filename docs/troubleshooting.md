@@ -111,7 +111,7 @@ log.
 If you see either of these messages when opening the app:
 
 - “Beam.app is damaged and cannot be opened”
-- “Apple could not verify “TangoDisplay””
+- “Apple could not verify “Beam””
 
 that is usually because macOS Gatekeeper blocks apps downloaded from the internet
 before they are notarized by Apple.
