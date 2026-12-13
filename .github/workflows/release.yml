@@ -24,6 +24,10 @@ jobs:
       windows_release_file: ${{ steps.version.outputs.windows_release_file }}
       linux_artifact_name: ${{ steps.version.outputs.linux_artifact_name }}
       linux_release_file: ${{ steps.version.outputs.linux_release_file }}
+      mac_arm64_artifact_name: ${{ steps.version.outputs.mac_arm64_artifact_name }}
+      mac_arm64_release_file: ${{ steps.version.outputs.mac_arm64_release_file }}
+      mac_intel_artifact_name: ${{ steps.version.outputs.mac_intel_artifact_name }}
+      mac_intel_release_file: ${{ steps.version.outputs.mac_intel_release_file }}
       # wx UI, still published for one release (docs/QT_MIGRATION_PLAN.md, Phase 7).
       wx_windows_artifact_name: ${{ steps.version.outputs.wx_windows_artifact_name }}
       wx_windows_artifact_path: ${{ steps.version.outputs.wx_windows_artifact_path }}
@@ -57,6 +61,10 @@ jobs:
           echo "windows_release_file=release-artifacts/beam-win-$RELEASE_TAG.exe" >> "$GITHUB_OUTPUT"
           echo "linux_artifact_name=beam-lin-$RELEASE_TAG" >> "$GITHUB_OUTPUT"
           echo "linux_release_file=release-artifacts/beam-lin-$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "mac_arm64_artifact_name=beam-mac-arm64-$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "mac_arm64_release_file=release-artifacts/beam-mac-arm64-$RELEASE_TAG.zip" >> "$GITHUB_OUTPUT"
+          echo "mac_intel_artifact_name=beam-mac-intel-$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "mac_intel_release_file=release-artifacts/beam-mac-intel-$RELEASE_TAG.zip" >> "$GITHUB_OUTPUT"
           echo "wx_windows_artifact_name=beam-wx-win-$RELEASE_TAG" >> "$GITHUB_OUTPUT"
           echo "wx_windows_artifact_path=dist/beam-wx-win-$RELEASE_TAG.exe" >> "$GITHUB_OUTPUT"
           echo "wx_windows_release_file=release-artifacts/beam-wx-win-$RELEASE_TAG.exe" >> "$GITHUB_OUTPUT"
@@ -240,9 +248,9 @@ jobs:
           if-no-files-found: error
 
   build-qt:
-    # Qt UI, the default since v1.0.0: beam-win-* and beam-lin-* are
-    # published; beam-mac-* is built and smoke-tested but stays a workflow
-    # artifact (macOS packaging is manual, see docs/BUILD_MACOS.md).
+    # Qt UI, the default since v1.0.0: beam-win-*, beam-lin-* and
+    # beam-mac-{arm64,intel}-*.zip (an app per Mac architecture, ad-hoc signed, with the
+    # MediaRemote adapter for Now Playing) are published.
     needs: prepare
     strategy:
       fail-fast: false
@@ -253,7 +261,9 @@ jobs:
           - os: ubuntu-22.04
             label: lin
           - os: macos-15
-            label: mac
+            label: mac-arm64
+          - os: macos-15-intel
+            label: mac-intel
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -317,6 +327,7 @@ jobs:
           path: |
             dist/beam-${{ matrix.label }}-${{ needs.prepare.outputs.release_tag }}
             dist/beam-${{ matrix.label }}-${{ needs.prepare.outputs.release_tag }}.exe
+            dist/beam-${{ matrix.label }}-${{ needs.prepare.outputs.release_tag }}.zip
           if-no-files-found: error
 
   smoke-test:
@@ -340,6 +351,18 @@ jobs:
         uses: actions/download-artifact@v7
         with:
           name: ${{ needs.prepare.outputs.linux_artifact_name }}
+          path: release-artifacts
+
+      - name: Download macOS Apple silicon artifact (Qt)
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.prepare.outputs.mac_arm64_artifact_name }}
+          path: release-artifacts
+
+      - name: Download macOS Intel artifact (Qt)
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.prepare.outputs.mac_intel_artifact_name }}
           path: release-artifacts
 
       - name: Download Windows artifact (wx)
@@ -366,6 +389,8 @@ jobs:
             echo "- Release tag: ${{ needs.prepare.outputs.release_tag }}"
             echo "- Windows artifact (Qt, default): ${{ needs.prepare.outputs.windows_release_file }}"
             echo "- Linux artifact (Qt, default): ${{ needs.prepare.outputs.linux_release_file }}"
+            echo "- macOS artifact (Qt, Apple silicon): ${{ needs.prepare.outputs.mac_arm64_release_file }}"
+            echo "- macOS artifact (Qt, Intel): ${{ needs.prepare.outputs.mac_intel_release_file }}"
             echo "- Windows artifact (wx): ${{ needs.prepare.outputs.wx_windows_release_file }}"
             echo "- Linux artifact (wx): ${{ needs.prepare.outputs.wx_linux_release_file }}"
             echo
@@ -375,6 +400,7 @@ jobs:
             echo "- Qt builds: open every settings page, edit a mood, then open the same profile in the wx build and confirm nothing was lost."
             echo "- Verify the expected player module still loads with your release config."
             echo "- Close Beam cleanly and confirm a log file is written."
+            echo "- macOS: download the zip with a browser, unzip, open the app (System Settings > Privacy & Security > Open Anyway), pick Now Playing and press Test connection while music plays."
           } >> "$GITHUB_STEP_SUMMARY"
 
   publish-release:
@@ -399,6 +425,18 @@ jobs:
           name: ${{ needs.prepare.outputs.linux_artifact_name }}
           path: release-artifacts
 
+      - name: Download macOS Apple silicon artifact (Qt)
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.prepare.outputs.mac_arm64_artifact_name }}
+          path: release-artifacts
+
+      - name: Download macOS Intel artifact (Qt)
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.prepare.outputs.mac_intel_artifact_name }}
+          path: release-artifacts
+
       - name: Download Windows artifact (wx)
         uses: actions/download-artifact@v7
         with:
@@ -418,6 +456,8 @@ jobs:
           files: |
             ${{ needs.prepare.outputs.windows_release_file }}
             ${{ needs.prepare.outputs.linux_release_file }}
+            ${{ needs.prepare.outputs.mac_arm64_release_file }}
+            ${{ needs.prepare.outputs.mac_intel_release_file }}
             ${{ needs.prepare.outputs.wx_windows_release_file }}
             ${{ needs.prepare.outputs.wx_linux_release_file }}
           draft: true
@@ -433,6 +473,13 @@ jobs:
 
             - Windows: `${{ needs.prepare.outputs.windows_artifact_name }}.exe`
             - Linux: `${{ needs.prepare.outputs.linux_artifact_name }}`
+            - macOS, Apple silicon (M1 and later): `${{ needs.prepare.outputs.mac_arm64_artifact_name }}.zip`
+            - macOS, Intel: `${{ needs.prepare.outputs.mac_intel_artifact_name }}.zip`
+
+              Unzip it and move the app to Applications. It is not notarized, so macOS blocks the
+              first launch: open it once, then choose **Open Anyway** in System Settings >
+              Privacy & Security, or run
+              `xattr -dr com.apple.quarantine /Applications/beam-mac-*.app` in Terminal.
 
             The previous interface (wx) is still available for this release only. Both use
             the same settings and profiles, so you can switch back and forth:

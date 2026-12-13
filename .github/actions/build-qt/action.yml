@@ -1,8 +1,9 @@
 name: Build Qt artifact
 description: >-
   Install the Qt (PySide6) UI dependencies, smoke-test the Qt shell from
-  source, build a one-file PyInstaller executable without wx, smoke-launch the
-  packaged binary offscreen and (unless upload is false) upload it. The Qt UI
+  source, build a one-file PyInstaller executable without wx (on macOS a
+  Beam .app, zipped as NAME.zip), smoke-launch the packaged binary offscreen
+  and (unless upload is false) upload it. The Qt UI
   is Beam's default since v1.0.0 (docs/QT_MIGRATION_PLAN.md, Phase 7); the
   release workflow signs the Windows executable before uploading it.
 
@@ -76,6 +77,42 @@ runs:
           exit 1
         fi
 
+    - name: Check committed MediaRemote adapter (macOS)
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        # The macOS "Now Playing" source runs mediaremote-adapter with the
+        # system perl. It is built once by scripts/build_mediaremote_adapter.sh
+        # and committed in vendor/mediaremote-adapter, so neither CI nor users
+        # build it. Check it is complete, universal and the pinned version.
+        adapter=vendor/mediaremote-adapter
+        ls -la "$adapter"
+        for file in MediaRemoteAdapter.dylib MediaRemoteAdapterTestClient mediaremote-adapter.pl LICENSE VERSION; do
+          test -f "$adapter/$file" || { echo "$adapter/$file missing" >&2; exit 1; }
+        done
+        for file in MediaRemoteAdapter.dylib MediaRemoteAdapterTestClient; do
+          archs=" $(lipo -archs "$adapter/$file") "
+          case "$archs" in *" x86_64 "*) ;; *) echo "$file lacks x86_64 ($archs)" >&2; exit 1;; esac
+          case "$archs" in *" arm64 "*) ;; *) echo "$file lacks arm64 ($archs)" >&2; exit 1;; esac
+        done
+        tag=$(sed -n 's/^ADAPTER_TAG="${MEDIAREMOTE_ADAPTER_TAG:-\(.*\)}"$/\1/p' scripts/build_mediaremote_adapter.sh)
+        commit=$(sed -n 's/^ADAPTER_COMMIT="${MEDIAREMOTE_ADAPTER_COMMIT:-\(.*\)}"$/\1/p' scripts/build_mediaremote_adapter.sh)
+        expected="$tag $commit"
+        actual=$(cat "$adapter/VERSION")
+        if [ "$actual" != "$expected" ]; then
+          echo "$adapter is '$actual', the build script pins '$expected': rerun scripts/build_mediaremote_adapter.sh and commit" >&2
+          exit 1
+        fi
+
+    - name: Smoke-test MediaRemote Now Playing source (macOS)
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        # Module logic against a fake adapter, then the staged real adapter
+        # from source (present and loadable by /usr/bin/perl).
+        python scripts/smoke_mediaremote.py
+        python beam.py --check-mediaremote
+
     - name: Smoke-test Qt shell from source
       shell: bash
       run: python scripts/smoke_qt_shell.py
@@ -98,11 +135,30 @@ runs:
         # --exclude-module wx keeps the toolkit out of the Qt build; beam.py
         # imports both UIs, each build ships one. Windows builds are windowed
         # like the wx release (the smoke test reads the log file).
-        windowed=""
-        if [ "$RUNNER_OS" = "Windows" ]; then windowed="--noconsole"; fi
-        python -m PyInstaller --noconfirm --clean --onefile $windowed \
+        # macOS builds a Beam .app (one folder, windowed): a one-file
+        # executable cannot be double-clicked and PyInstaller deprecates
+        # one-file .app bundles.
+        mode="--onefile"
+        if [ "$RUNNER_OS" = "Windows" ]; then mode="--onefile --noconsole"; fi
+        if [ "$RUNNER_OS" = "macOS" ]; then
+          mode="--windowed --icon resources/icons/installer_icon/icon_MacOS.icns --osx-bundle-identifier com.beamproject.beam"
+        fi
+        # macOS: bundle the MediaRemote adapter (Now Playing) as
+        # mediaremote-adapter/. Mach-O files go in as binaries so they are
+        # signed with the app; the script and notices as data.
+        extra=()
+        if [ "$RUNNER_OS" = "macOS" ]; then
+          adapter=vendor/mediaremote-adapter
+          extra+=(--add-binary "$adapter/MediaRemoteAdapter.dylib:mediaremote-adapter")
+          extra+=(--add-binary "$adapter/MediaRemoteAdapterTestClient:mediaremote-adapter")
+          extra+=(--add-data "$adapter/mediaremote-adapter.pl:mediaremote-adapter")
+          extra+=(--add-data "$adapter/LICENSE:mediaremote-adapter")
+          extra+=(--add-data "$adapter/VERSION:mediaremote-adapter")
+        fi
+        python -m PyInstaller --noconfirm --clean $mode \
           --add-data "resources:resources" \
           --add-data "docs:docs" \
+          "${extra[@]}" \
           --exclude-module wx \
           --name "${{ inputs.artifact-name }}" \
           beam.py
@@ -112,8 +168,51 @@ runs:
       run: |
         binary="dist/${{ inputs.artifact-name }}"
         if [ "$RUNNER_OS" = "Windows" ]; then binary="$binary.exe"; fi
+        if [ "$RUNNER_OS" = "macOS" ]; then binary="$binary.app/Contents/MacOS/${{ inputs.artifact-name }}"; fi
         ls -lah "$binary"
         python scripts/smoke_qt_shell.py --binary "$binary"
+
+    - name: Check bundled MediaRemote adapter in packaged executable (macOS)
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        # The packaged build must find the adapter inside itself (not in
+        # vendor/), and /usr/bin/perl must load it. Run from a folder without
+        # the sources, with no override, so nothing outside the bundle helps.
+        binary="$PWD/dist/${{ inputs.artifact-name }}.app/Contents/MacOS/${{ inputs.artifact-name }}"
+        cd "$RUNNER_TEMP"
+        env -u BEAM_MEDIAREMOTE_ADAPTER_DIR "$binary" --check-mediaremote | tee mediaremote-check.json
+        python - "$RUNNER_TEMP/mediaremote-check.json" <<'PY'
+        import json, sys
+        report = json.load(open(sys.argv[1]))
+        assert report['ok'], report
+        assert report['adapter'].startswith('bundled adapter'), report
+        assert '/vendor/' not in report['adapterDir'], report
+        if report.get('test') != 'entitled':
+            print('::warning::MediaRemote adapter test on this runner: %s' % report.get('test'))
+        PY
+
+    - name: Zip macOS app
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        # ditto keeps the bundle's symlinks, permissions and signatures, which
+        # a plain zip or the artifact upload would lose. The one-folder build
+        # beside the .app is removed so only the zip is uploaded.
+        name="${{ inputs.artifact-name }}"
+        # One app per runner architecture (macos-15: arm64, macos-15-intel:
+        # x86_64): the executable must be built for this runner's.
+        archs=$(lipo -archs "dist/$name.app/Contents/MacOS/$name")
+        echo "App architectures: $archs (runner: $(uname -m))"
+        case " $archs " in *" $(uname -m) "*) ;; *) echo "app is not built for $(uname -m)" >&2; exit 1;; esac
+        ditto -c -k --sequesterRsrc --keepParent "dist/$name.app" "dist/$name.zip"
+        rm -rf "dist/$name"
+        # The zip must unpack to an app that still finds and loads its adapter.
+        check="$RUNNER_TEMP/zip-check"
+        rm -rf "$check" && mkdir -p "$check"
+        ditto -x -k "dist/$name.zip" "$check"
+        (cd "$RUNNER_TEMP" && env -u BEAM_MEDIAREMOTE_ADAPTER_DIR "$check/$name.app/Contents/MacOS/$name" --check-mediaremote >/dev/null)
+        ls -lah "dist/$name.zip"
 
     - name: Upload Qt artifact
       if: inputs.upload == 'true'
@@ -123,4 +222,5 @@ runs:
         path: |
           dist/${{ inputs.artifact-name }}
           dist/${{ inputs.artifact-name }}.exe
+          dist/${{ inputs.artifact-name }}.zip
         if-no-files-found: error

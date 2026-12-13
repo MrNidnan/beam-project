@@ -87,7 +87,7 @@ def _test_mixxx(settings):
 def _test_now_playing(settings):
     from bin.modules import nowplayingsource
     if not nowplayingsource.is_available():
-        return PlayerTestResult(False, 'Now Playing is only available on Windows (SMTC) and Linux (MPRIS).')
+        return PlayerTestResult(False, 'Now Playing is only available on Windows (SMTC), Linux (MPRIS) and macOS (MediaRemote).')
     playlist, status, details = nowplayingsource.run_with_details(settings.getMaxTandaLength(),
                                                                   settings.getSMTCPreferredApp())
     lines = ['App: {0}'.format(details.get('appName', '') or details.get('aumid', '') or '(none)'),
@@ -180,7 +180,7 @@ def run_test(settings, module_name=None):
 
 
 ###############################################################################
-# Now Playing (SMTC / MPRIS) source choices
+# Now Playing (SMTC / MPRIS / MediaRemote) source choices
 ###############################################################################
 ACTIVE_SESSION_LABEL = 'Active session'
 
@@ -216,7 +216,7 @@ def list_now_playing_sessions():
     try:
         from bin.modules import nowplayingsource
         if not nowplayingsource.is_available():
-            return [], 'Now Playing is only available on Windows (SMTC) and Linux (MPRIS).'
+            return [], 'Now Playing is only available on Windows (SMTC), Linux (MPRIS) and macOS (MediaRemote).'
         return nowplayingsource.list_sessions(), ''
     except Exception as error:
         return [], str(error)

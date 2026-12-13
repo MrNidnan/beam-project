@@ -32,7 +32,7 @@ Beam to follow whatever is playing, try **Now Playing**.
 | iTunes | ✅ | ✅ | — | |
 | Spotify | ✅ | ✅ | ✅ | |
 | Icecast | ✅ | ✅ | ✅ | Stream source |
-| Now Playing (SMTC / MPRIS) | ✅ | — | ✅ | System-wide; follows almost any app |
+| Now Playing (SMTC / MediaRemote / MPRIS) | ✅ | ✅ | ✅ | System-wide; follows almost any app |
 | Cog / Decibel / Swinsian / Vox / Embrace | — | ✅ | — | macOS native players |
 | Audacious / Banshee / Clementine / Rhythmbox / Strawberry | — | — | ✅ | Linux native players |
 
@@ -102,16 +102,19 @@ MediaMonkey integration.
 - **Spotify** — supported; also readable through Now Playing.
 - **AIMP / Winamp** — Windows.
 - **Icecast** — stream source on all platforms.
-- **macOS native:** Cog, Decibel, Swinsian, Vox, Embrace.
+- **macOS native:** Cog, Decibel, Swinsian, Vox, Embrace (any other macOS player: try Now Playing).
 - **Linux native:** Audacious, Banshee, Clementine, Rhythmbox, Strawberry.
 
-## Now Playing (SMTC / MPRIS)
+## Now Playing (SMTC / MediaRemote / MPRIS)
 
 Use **Now Playing** when you just want Beam to follow whatever your computer is
 already playing, without setting up a specific player. It reads the operating
 system's own media session — no account, internet, or API key.
 
 - **Windows** reads the **SMTC** session (the same info in the volume/media flyout).
+- **macOS** reads the **MediaRemote** session (the same info in the Control
+  Center *Now Playing* widget). Nothing to install: Beam includes the small
+  helper it needs ([mediaremote-adapter](https://github.com/ungive/mediaremote-adapter)).
 - **Linux** reads the **MPRIS** session over D-Bus.
 
 ### What works
@@ -119,11 +122,18 @@ system's own media session — no account, internet, or API key.
 Almost any app that publishes an OS media session: Spotify, Apple Music (Windows),
 Amazon Music, YouTube Music desktop, TIDAL, Deezer, and (on Linux) VLC, mpv,
 Rhythmbox, Clementine, Strawberry, Audacious, and more. Browsers (Chrome, Edge,
-Firefox) also work while a tab is playing media.
+Firefox) also work while a tab is playing media. On macOS this includes Music,
+Spotify, Safari/Chrome/Firefox tabs, TIDAL, Deezer, IINA, VLC and the native
+players (Swinsian, Vox, Embrace...).
 
 Use **Detect** to list apps publishing a session right now, pick a **Source app**,
 or leave it on **Active session** to follow whatever is playing. **Test
 connection** shows the resolved app, status, and current track.
+
+On **macOS** the system has a single now-playing app, so **Detect** lists the
+app that is playing now. Choosing it as **Source app** keeps Beam on that app
+even when another app takes over the Control Center widget (for example a video
+in a browser).
 
 ![Now Playing settings](../images/user-manual/beam_now_playing.png)
 
@@ -133,6 +143,11 @@ The OS media session only exposes a few fields, so Beam can usually read **title
 **artist**, often **album**, sometimes **cover art**, and rarely **genre**. Other
 tags that file-based players provide — comment, composer, year, album artist — are
 generally **not** available and will be blank.
+
+> **macOS:** Apple restricted MediaRemote access in macOS 15.4. Beam goes
+> through the system Perl, which macOS still allows; a future macOS update could
+> close that route. If Now Playing stops working after an update, use a
+> dedicated player module (Music/iTunes, Spotify, Swinsian...) and report it.
 
 > **Streaming services:** TIDAL, Qobuz, YouTube Music, Spotify and similar are not
 > directly integrated as dedicated players. They **may work through Now Playing**

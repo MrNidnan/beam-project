@@ -48,8 +48,8 @@ if platform.system() == 'Windows':
 if platform.system() == 'Darwin':
     from bin.modules.mac import itunesmodule, decibelmodule, swinsianmodule, spotifymodule, voxmodule, cogmodule, embracemodule, mixxxmodule, jrivermodule, virtualdjmodule as macvirtualdjmodule
 
-# OS-level "Now Playing" source (SMTC on Windows, MPRIS on Linux). The facade
-# picks the right backend per platform, so dispatch is identical on both.
+# OS-level "Now Playing" source (SMTC on Windows, MPRIS on Linux, MediaRemote on macOS). The facade
+# picks the right backend per platform, so dispatch is identical on all three.
 from bin.modules import nowplayingsource
 
 ###############################################################
@@ -470,6 +470,8 @@ class NowPlayingData:
                 self.currentPlaylist, self.PlaybackStatus = jrivermodule.run(currentSettings.getMaxTandaLength())
             if currentSettings.getSelectedModuleName() == 'VirtualDJ':
                 self.currentPlaylist, self.PlaybackStatus = macvirtualdjmodule.run(currentSettings.getMaxTandaLength(), self.rawPlaylist)
+            if currentSettings.getSelectedModuleName() == 'Now Playing':
+                self.currentPlaylist, self.PlaybackStatus = nowplayingsource.run(currentSettings.getMaxTandaLength(), currentSettings.getSMTCPreferredApp())
 
         # for all platforms
         if currentSettings.getSelectedModuleName() == 'VirtualDJ' and platform.system() == 'Windows':

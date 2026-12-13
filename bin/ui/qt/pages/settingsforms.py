@@ -116,7 +116,7 @@ def _scrolling(widget):
 class NowPlayingSourceEditor(FieldEditor):
     """Dropdown of the media sessions Now Playing can follow, with Detect.
 
-    Writes the session's app id (SMTC AUMID / MPRIS bus name), or '' for the
+    Writes the session's app id (SMTC AUMID / MPRIS bus name / macOS bundle id), or '' for the
     active session, as the wx Player page does.
     """
 

@@ -83,6 +83,7 @@ https://github.com/MrNidnan/beam-project/issues
 - Mixxx
 - Icecast
 - JRiver
+- Now Playing (MediaRemote) — reads the macOS now-playing session of almost any app/browser (Music, Spotify, Safari/Chrome tabs, TIDAL, Deezer ...); bundled, nothing to install
 
 ### Linux
 

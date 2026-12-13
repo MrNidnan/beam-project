@@ -141,6 +141,22 @@ The app must be open and actually playing to publish an MPRIS session. Some apps
 do not publish one at all. Use **Detect** in the Now Playing settings to see what
 the system currently reports.
 
+## macOS — Now Playing shows nothing
+
+Now Playing on macOS follows the app shown in the Control Center *Now Playing*
+widget. If that widget is empty, Beam has nothing to read: start playback first.
+
+- Press **Test connection** on the Player page. `PlayerNotRunning` with no error
+  means nothing is playing; an error names the problem.
+- From Terminal, `Beam.app/Contents/MacOS/Beam --check-mediaremote` prints a
+  report. `"ok": false` means the build is missing its MediaRemote helper:
+  download Beam again. `"test"` other than `entitled` means this macOS release
+  blocks MediaRemote access; use a dedicated player module (Music/iTunes,
+  Spotify, Swinsian...) and report your macOS version.
+- Running from source: the helper is in `vendor/mediaremote-adapter`; if it is
+  missing, check out the repository again (or rebuild it with
+  `bash scripts/build_mediaremote_adapter.sh`).
+
 ## Going back to the previous interface
 
 Beam 1.0 has a new interface. If something does not work for you, you can use

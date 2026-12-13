@@ -2,7 +2,7 @@
 
 All notable changes in this fork are documented in this file.
 
-## v1.0.0 - 2026-12-11
+## v1.0.0 - 2026-12-13
 
 ### Beam 1.0: a new interface — feedback wanted
 
@@ -26,9 +26,9 @@ can switch between the new and the previous interface at any time.
   Text items are edited inline with a `%Tag` picker that shows the current
   song's values; click a text on the preview to select it and drag it to move
   it. One background picker for moods and artist backgrounds.
-- **Rules.** Inline editor, and *Try on current song* shows the tags before and
+- **Rules.** Inline editor, and _Try on current song_ shows the tags before and
   after your rules.
-- **Profiles.** *Save to profile* and *Revert to profile*; a `●` in the status
+- **Profiles.** _Save to profile_ and _Revert to profile_; a `●` in the status
   bar shows changes since the last save, instead of a prompt.
 - **Display.** GPU-accelerated drawing: fades and cross-fades are smoother and
   use far less CPU (about 4–8× faster per frame in our measurements). Pick the
@@ -57,6 +57,18 @@ Downloads: `beam-win-v1.0.0.exe` and `beam-lin-v1.0.0` are the new interface;
 
 ### Added
 
+- **Now Playing on macOS.** The Now Playing player now works on macOS too: it
+  follows the app in the Control Center _Now Playing_ widget — Music, Spotify,
+  browser tabs, TIDAL, Deezer, IINA, VLC, Swinsian, Vox, Embrace and most
+  others — with title, artist, album and cover art. Nothing to install: Beam
+  bundles [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter)
+  (BSD-3-Clause), which reads the session through the system Perl since
+  Apple restricted it in macOS 15.4. **Detect** and **Source app** work as on
+  Windows and Linux. `Beam --check-mediaremote` prints a diagnostic report.
+- **macOS download.** Releases now include a Beam app for Macs:
+  `beam-mac-arm64-<version>.zip` for Apple silicon and
+  `beam-mac-intel-<version>.zip` for Intel (not notarized: allow it once in
+  System Settings > Privacy & Security).
 - Safer text margins and adaptive text fitting: centered text now stays inside a
   safe area (85% of the display width by default) and automatically shrinks
   (down to 75% of the configured size) before wrapping or ellipsizing, so long
@@ -76,7 +88,7 @@ Downloads: `beam-win-v1.0.0.exe` and `beam-lin-v1.0.0` are the new interface;
   text fades out and the new one in, in about a second, and the background
   stays as it is. Before, every song change faded the whole display in from
   black. A new **Between songs** setting on the Moods & Layout page offers
-  *Fade text* (default), *Same as moods* or *No transition*. It is stored as
+  _Fade text_ (default), _Same as moods_ or _No transition_. It is stored as
   the new `SongTransition` key; older files and the previous interface keep
   working.
 - Edits in Beam (moods, text items, rules, profiles) now show on the display at

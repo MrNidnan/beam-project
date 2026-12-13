@@ -22,7 +22,7 @@ Packaging, PyInstaller commands, smoke scripts, and release steps are documented
 
 If you change dependencies, reinstall them with `pip install -r requirements.txt` inside the same virtual environment.
 
-## "Now Playing" source (SMTC / MPRIS)
+## "Now Playing" source (SMTC / MPRIS / MediaRemote)
 
 `Now Playing` is one user-facing module backed by an OS-level, app-agnostic media
 reader — no per-app integration. It reads whatever the desktop reports as the
@@ -31,18 +31,23 @@ current media session (Spotify, YouTube Music, browsers, Apple Music, etc).
 ### Architecture
 
 - `bin/modules/nowplayingsource.py` — platform facade. Picks the backend the same
-  way the per-app modules split win/lin: **Windows → SMTC**, **Linux → MPRIS**.
+  way the per-app modules split win/lin/mac: **Windows → SMTC**, **Linux → MPRIS**,
+  **macOS → MediaRemote**.
   The UI (`basicsettingspanel.py`) and `nowplayingdata.py` call only the facade.
 - `bin/modules/win/smtcmodule.py` — Windows backend, reads the **SMTC**
   (`GlobalSystemMediaTransportControls`) session via WinRT.
 - `bin/modules/lin/mprismodule.py` — Linux backend, reads **MPRIS**
   (`org.mpris.MediaPlayer2.*`) over D-Bus.
+- `bin/modules/mac/mediaremotemodule.py` — macOS backend, reads the
+  **MediaRemote** now-playing session through
+  [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter)
+  (BSD-3-Clause), see below.
 
 Both backends expose the identical public API
 (`aumid_friendly_name` / `list_sessions` / `run_with_details` / `run`) so the
 facade can swap them transparently. The "preferred app" id is an opaque string
 stored in the existing `SMTC` settings block (an AUMID on Windows, a D-Bus bus
-name on Linux).
+name on Linux, a bundle id on macOS).
 
 ### Dependencies / backends
 
@@ -62,6 +67,46 @@ name on Linux).
   else `route='unavailable'` (no crash). `run_with_details` reports which backend
   is live (`mpris (dbus-next)` / `mpris (dbus-python)`), visible in the prefs
   Test dialog.
+
+- **macOS (MediaRemote)** — no Python package. Since macOS 15.4 MediaRemote
+  only answers Apple-signed processes; mediaremote-adapter loads a small
+  framework into the system `/usr/bin/perl`, which is still served.
+  - `scripts/build_mediaremote_adapter.sh` builds the pinned tag (commit
+    checked), universal, macOS ≥ 12, into `vendor/mediaremote-adapter/`,
+    which is **committed** so source runs, CI and releases need no cmake:
+    `MediaRemoteAdapter.dylib` (the framework binary, shipped
+    flat because PyInstaller treats `*.framework` paths specially),
+    `MediaRemoteAdapterTestClient`, `mediaremote-adapter.pl`, `LICENSE`,
+    `VERSION`. To update: bump `ADAPTER_TAG` and `ADAPTER_COMMIT` together,
+    rerun the script on a Mac with cmake and commit the folder. CI fails when
+    `VERSION` does not match the pinned tag and commit, or a binary is not
+    `x86_64` + `arm64`.
+  - PyInstaller ships that folder as `mediaremote-adapter/` (the `build-qt`
+    action and `docs/BUILD_MACOS.md` pass the `--add-binary`/`--add-data`
+    arguments). At runtime the module recreates `MediaRemoteAdapter.framework/
+    MediaRemoteAdapter` as a symlink in a temp folder, because the Perl script
+    derives the binary name from the `.framework` folder.
+  - Lookup order: `BEAM_MEDIAREMOTE_ADAPTER_DIR`, the bundle
+    (`sys._MEIPASS/mediaremote-adapter`), `vendor/mediaremote-adapter`, then the
+    `media-control` CLI (Homebrew) for source runs without the build.
+  - One long-lived `stream --no-diff --debounce=250` process fills a cache, so
+    the player poll never waits on a subprocess; it restarts with back-off
+    (5 s → 5 min) when it exits. A preferred app that is not the system's
+    now-playing app is read with a one-shot `get --bundle-id=…`, cached for 2 s
+    and refreshed on a background thread, so the poll never waits on it.
+    Browsers report a WebKit/helper bundle id with the app in
+    `parentApplicationBundleIdentifier`; the session id is the parent when
+    present, and a preferred browser not found under its own id is looked up
+    under its helpers (`com.apple.WebKit.GPU` and those seen in the stream).
+  - The `MediaRemoteAdapter.framework` layout lives in a `beam_mrfw_*` temp
+    folder, outside the `beam_mediaremote_*` cover sweep, so a second Beam
+    starting does not delete it.
+  - `python beam.py --check-mediaremote` (or the packaged binary) prints a JSON
+    report and exits non-zero when the bundled adapter is missing or perl cannot
+    load it. CI runs it on the packaged macOS executable. MediaRemote answering
+    (`"test": "entitled"`) depends on the session and is reported only.
+  - `scripts/smoke_mediaremote.py` tests the module on every platform against a
+    fake adapter script.
 
 All optional imports are guarded so the module always imports and caches —
 `nowplayingdata` re-imports it every poll cycle.
@@ -85,7 +130,9 @@ materialize the art to a temp file and point `FilePath` at it:
   data).
 - **MPRIS** `mpris:artUrl` is a URI: `file://` is used directly (no copy);
   `http(s)://` is downloaded to a temp file (4s timeout).
-- Temp filename is `beam_{smtc,mpris}_<hash>.<ext>`, hashed on
+- **MediaRemote** sends `artworkData` as base64 with `artworkMimeType`; the
+  hash also covers the artwork, because the art can arrive after the title.
+- Temp filename is `beam_{smtc,mpris,mediaremote}_<hash>.<ext>`, hashed on
   `bus/aumid + title + artist` so the path changes per track (forces Beam to
   reload) but is reused within a track.
 

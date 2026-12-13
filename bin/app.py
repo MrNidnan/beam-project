@@ -48,6 +48,11 @@ def parse_args(argv=None):
         action='store_true',
         help='Start, run the core briefly, then exit cleanly (for CI).',
     )
+    parser.add_argument(
+        '--check-mediaremote',
+        action='store_true',
+        help='macOS: check the bundled MediaRemote adapter (Now Playing), print a JSON report and exit.',
+    )
     # Ignore unknown arguments, e.g. the -psn_* macOS adds to app bundles.
     options, _ = parser.parse_known_args(argv)
     options.ui_explicit = options.ui is not None
@@ -219,8 +224,24 @@ def resolve_ui(preferred, explicit=False):
 # Entry point
 ###############################################################################
 
+def check_mediaremote():
+    # Packaging check for the macOS Now Playing source: no settings, no UI.
+    # Exit 0 when the bundled adapter is present and perl loads it.
+    import json
+    if platform.system() != 'Darwin':
+        print(json.dumps({'error': 'macOS only'}))
+        return 2
+    from bin.modules.mac import mediaremotemodule
+    ok, report = mediaremotemodule.self_check(require_bundled=True)
+    report['ok'] = ok
+    print(json.dumps(report, indent=2))
+    return 0 if ok else 1
+
+
 def main(argv=None):
     options = parse_args(argv)
+    if options.check_mediaremote:
+        return check_mediaremote()
     setup_preliminary_logging()
     exit_code = 1
     try:

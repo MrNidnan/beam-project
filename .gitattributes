@@ -1,0 +1,7 @@
+# Shell scripts run on macOS/Linux CI: keep LF on every checkout.
+*.sh text eol=lf
+# Committed MediaRemote adapter (scripts/build_mediaremote_adapter.sh): the
+# Perl script must stay LF for /usr/bin/perl; the Mach-O files are binary.
+vendor/mediaremote-adapter/mediaremote-adapter.pl text eol=lf
+vendor/mediaremote-adapter/MediaRemoteAdapter.dylib binary
+vendor/mediaremote-adapter/MediaRemoteAdapterTestClient binary

@@ -25,6 +25,7 @@ Use this standard unless there is a specific reason not to:
 - A modern Mac running a supported macOS release.
 - Terminal access.
 - Xcode Command Line Tools.
+- `cmake` only to update the bundled MediaRemote adapter (Step 7b): `brew install cmake`, or the installer from cmake.org. Normal builds do not need it.
 - Python `3.12` from `python.org`.
 - Network access to install Python packages from PyPI.
 
@@ -129,6 +130,57 @@ file "$(python -c 'import sys; print(sys.executable)')"
 
 For a single universal build, the Python installation itself needs universal2 support.
 
+## Step 7b: The MediaRemote Adapter (Now Playing)
+
+The macOS **Now Playing** player reads the system-wide now-playing session (the
+Control Center media widget) through
+[mediaremote-adapter](https://github.com/ungive/mediaremote-adapter)
+(BSD-3-Clause). Since macOS 15.4 only Apple-signed processes may read that
+session, so the adapter is a small framework that the system `/usr/bin/perl`
+loads. Beam bundles it: **end users install nothing** (no Homebrew, no
+`media-control`).
+
+The built adapter is committed in `vendor/mediaremote-adapter`, so there is
+nothing to build. Only to update it (after bumping `ADAPTER_TAG` and
+`ADAPTER_COMMIT` in the script), rebuild it and commit the folder:
+
+```bash
+bash scripts/build_mediaremote_adapter.sh
+```
+
+The script clones the pinned tag, checks its commit, builds `x86_64` + `arm64`
+for macOS 12 and later, re-signs the binaries ad-hoc, and confirms that
+`/usr/bin/perl` loads the result. Expected end of output:
+
+```text
+Architectures in the fat file: .../MediaRemoteAdapter.dylib are: x86_64 arm64
+...
+Staged mediaremote-adapter v0.9.1 in .../vendor/mediaremote-adapter
+```
+
+Then check it from the sources (`"ok": true`, adapter `bundled adapter (...)`):
+
+```bash
+python beam.py --check-mediaremote
+```
+
+The PyInstaller commands below bundle it with these arguments; define them once
+in the same Terminal session:
+
+```bash
+ADAPTER=vendor/mediaremote-adapter
+ADAPTER_ARGS=(
+  --add-binary "$ADAPTER/MediaRemoteAdapter.dylib:mediaremote-adapter"
+  --add-binary "$ADAPTER/MediaRemoteAdapterTestClient:mediaremote-adapter"
+  --add-data "$ADAPTER/mediaremote-adapter.pl:mediaremote-adapter"
+  --add-data "$ADAPTER/LICENSE:mediaremote-adapter"
+  --add-data "$ADAPTER/VERSION:mediaremote-adapter"
+)
+```
+
+The adapter binaries are already universal, so the same staged folder serves
+`universal2`, `arm64` and `x86_64` builds.
+
 ## Step 8: Build The macOS App Bundle
 
 This is the standard Beam macOS build command:
@@ -152,6 +204,7 @@ python -m PyInstaller \
   --osx-bundle-identifier "com.beamproject.beam" \
   --add-data "resources:resources" \
   --add-data "docs:docs" \
+  "${ADAPTER_ARGS[@]}" \
   beam.py
 ```
 
@@ -174,6 +227,17 @@ Confirm:
 - Beam opens without an immediate crash.
 - The main window appears.
 - Closing the app works normally.
+
+Check that the bundled MediaRemote adapter is found inside the app and loads
+(`"ok": true`; `"adapterDir"` must point inside `Beam.app`, not `vendor/`):
+
+```bash
+dist/Beam.app/Contents/MacOS/Beam --check-mediaremote
+```
+
+`"test": "entitled"` means MediaRemote answers on this Mac. Then pick
+**Now Playing** as the player, play something in Music, Spotify or a browser,
+and press *Test connection*.
 
 Then verify the app binary architecture:
 
@@ -254,6 +318,7 @@ python -m PyInstaller \
   --osx-bundle-identifier "com.beamproject.beam" \
   --add-data "resources:resources" \
   --add-data "docs:docs" \
+  "${ADAPTER_ARGS[@]}" \
   beam.py
 ```
 
@@ -291,6 +356,7 @@ python -m PyInstaller \
   --osx-bundle-identifier "com.beamproject.beam" \
   --add-data "resources:resources" \
   --add-data "docs:docs" \
+  "${ADAPTER_ARGS[@]}" \
   beam.py
 ```
 
@@ -320,6 +386,17 @@ dist/Beam.app/Contents/MacOS/Beam
 ```
 
 - Include the crash output and `beamlog.txt` when reporting back.
+
+### `--check-mediaremote` reports `"ok": false`
+
+- `bundled adapter not found`: `ADAPTER_ARGS` (Step 7b) was not defined in
+  the Terminal session that ran PyInstaller, or `vendor/mediaremote-adapter`
+  is missing from the checkout. Rebuild.
+- `Failed to load framework`: rerun `scripts/build_mediaremote_adapter.sh` and
+  check its `lipo -info` output lists the Mac's architecture.
+- `"ok": true` but `"test"` is not `entitled`: the adapter loads, but this
+  macOS release refuses MediaRemote access. Report the macOS version; the
+  AppleScript players (Music, Spotify, Swinsian, ...) still work.
 
 ### Universal build does not contain both architectures
 
