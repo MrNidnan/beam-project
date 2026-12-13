@@ -10,8 +10,15 @@ Latest releases and downloads:
 A friendly summary of the most notable changes in this fork. See the full
 changelog for every detail.
 
+- **Beam 1.0 — new interface (v1.0.0)** — one window with the live preview and the live
+  buttons always visible, no Save button, drag-and-drop moods/rules/text items,
+  click-and-drag texts on the preview, *Test connection*, profile save/revert,
+  and smoother GPU-drawn fades. The previous interface is still available in
+  this release (`beam-wx-…` downloads or `--ui=wx`); please tell us what you
+  miss.
+
 - **Played History (session setlists)** — auto-save the songs you played as text,
-  CSV, and a best-effort M3U8 playlist (`Settings > Played History`).
+  CSV, and a best-effort M3U8 playlist (`View > Sharing & history…`).
 - **Live display controls** — temporary **Show Message** (5–60s) and
   **Blackout / Resume**, with a smarter status bar.
 - **Now Playing source** — follow almost any app via the OS media session (SMTC on
@@ -26,8 +33,8 @@ changelog for every detail.
 - **Profiles** — separate named setups for different venues or nights.
 - **Rules** — the **Cut / Trim** rule works on any tag, and hide conditions
   support tag / operator / value with comma-separated lists.
-- **Auto-save** — no Save button; changes apply live and save on exit.
-- **Log viewer** — `Help > Open Log Viewer`.
+- **Auto-save** — no Save button; changes apply live and are saved within seconds.
+- **Log viewer** — `Help > Troubleshooting > Log viewer…`.
 
 ---
 
@@ -40,4 +47,5 @@ changelog for every detail.
 [Live Display Controls](../live-display-controls) ·
 [Moods & Backgrounds](../moods-and-backgrounds) ·
 [Troubleshooting](../troubleshooting) ·
-[Changelog](../changelog)
+[Changelog](../changelog) ·
+[v0.9 docs](../v0.9/)

@@ -18,7 +18,7 @@ The current tablet client is optimized for distance reading. It renders the conf
 - `bin/network/events.py`: event metadata and protocol versioning.
 - `resources/web/tablet`: minimal HTML, CSS, and JS dashboard.
 
-The service is started and stopped from the main desktop frame. Configuration changes are applied through Beam settings, including the Preferences panel fields for enabling the service and setting the bind host and port.
+The service is started and stopped by the main window. Enabling it and setting the bind host and port happen in `View > Sharing & history…`; those three fields are staged and take effect on `Apply`, as one transaction that stops the old listener, binds the new one and saves the settings only if the bind succeeds (`bin/core/listeners.py`).
 
 ## Configuration
 
@@ -35,7 +35,7 @@ Additions to `beamconfig.json`:
 
 `Enabled` defaults to `False`, so existing Beam installs continue to behave exactly as before.
 
-The default network service port is `8765`. You can keep that value or change it from Beam Preferences under `Settings` -> `Network Display` using the `Port` field.
+The default network service port is `8765`. You can keep that value or change it in `View > Sharing & history…` using the `Port` field, then `Apply`.
 
 ## HTTP API
 
