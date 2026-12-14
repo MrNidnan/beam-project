@@ -135,7 +135,7 @@ app that is playing now. Choosing it as **Source app** keeps Beam on that app
 even when another app takes over the Control Center widget (for example a video
 in a browser).
 
-![Now Playing settings](../images/user-manual/beam_now_playing.png)
+![Now Playing on macOS: Test connection shows the app (Music) and the current song](../images/user-manual/beam_now_playing.png)
 
 ### Limitations
 
