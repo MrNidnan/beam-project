@@ -41,6 +41,22 @@ alignment, position and line limits. Drag a text on the preview to move it.
 
 ![Mood editor](../images/user-manual/beam_mood_editor.png)
 
+### Play state: pause and stop
+
+**Play state** is either *Playing* or *Not Playing*. Pause and Stop in your
+player are not the same thing for Beam:
+
+- **Pause** keeps the current song and its mood on the display. A paused song
+  still counts as *Playing*, so a short pause in the middle of a tanda does not
+  blank the screen. The display changes again when the player resumes or moves
+  to another song.
+- **Stop** clears the song. Beam then uses the *Not Playing* moods, such as the
+  **Paused** mood (Play state *Not Playing*, `Artist is` empty), or the default
+  mood when none of them matches.
+
+To show your *Not Playing* mood between sets, press **Stop** in the player,
+not Pause.
+
 ### Transitions
 
 Above the mood list:
