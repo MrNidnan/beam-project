@@ -4,11 +4,22 @@
 
 - [Browse all GitHub releases](https://github.com/MrNidnan/beam-project/releases)
 
-Each release has a Windows (`beam-win-<version>.exe`) and a Linux
-(`beam-lin-<version>`) download. Since v1.0.0 these have Beam's new interface.
-For v1.0.0 only, the previous interface is also published as
-`beam-wx-win-<version>.exe` and `beam-wx-lin-<version>`. Both use the same
-settings and profiles, so you can try one and go back to the other.
+Each release has these downloads:
+
+- Windows: `beam-win-<version>.exe`
+- Linux: `beam-lin-<version>`
+- macOS, Apple silicon (M1 and later): `beam-mac-arm64-<version>.zip`
+- macOS, Intel: `beam-mac-intel-<version>.zip`
+
+Since v1.0.0 these have Beam's new interface. For v1.0.0 only, the previous
+interface is also published for Windows and Linux as `beam-wx-win-<version>.exe`
+and `beam-wx-lin-<version>`. Both use the same settings and profiles, so you can
+try one and go back to the other.
+
+On macOS, unzip the download and move the app to Applications. Beam is not
+notarized by Apple, so macOS blocks the first launch: allow it once in System
+Settings > Privacy & Security > **Open Anyway**. See
+[Troubleshooting](../troubleshooting#macos-app-blocked-on-first-launch).
 
 ## Run from source (all platforms)
 
@@ -40,7 +51,7 @@ python beam.py
 
 ### macOS
 
-Use the same Python steps as Linux. See the collaborator packaging guide in
+Use the same Python steps as Linux. To build the app yourself, see
 [BUILD_MACOS.md](../BUILD_MACOS) and the build notes in
 [../BUILD.md](https://github.com/MrNidnan/beam-project/blob/master/BUILD.md).
 
