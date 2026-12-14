@@ -104,36 +104,48 @@ The Windows iTunes integration was improved for stability and logging. If it
 misbehaves, switch the log level to `Debug` (below), reproduce once, and check the
 log.
 
-## macOS binary install issues
+## macOS: app blocked on first launch
 
-### Troubleshooting installing macOS binary
+The macOS download is a zip: `beam-mac-arm64-<version>.zip` for Apple silicon
+(M1 and later) or `beam-mac-intel-<version>.zip` for Intel. Unzip it and move
+the app (for example `beam-mac-arm64-v1.0.0.app`) to Applications.
 
-If you see either of these messages when opening the app:
+Beam is not notarized by Apple, so the first time you open it macOS shows one of
+these messages:
 
-- “Beam.app is damaged and cannot be opened”
-- “Apple could not verify “TangoDisplay””
+- “beam-mac-arm64-v1.0.0” is damaged and can’t be opened
+- Apple could not verify “beam-mac-arm64-v1.0.0” is free of malware
 
-that is usually because macOS Gatekeeper blocks apps downloaded from the internet
-before they are notarized by Apple.
+Allow it once in either of these ways. Later launches open normally.
 
-Two options:
+**Option 1: System Settings** (Apple’s guide:
+[Open a Mac app from an unknown developer](https://support.apple.com/en-gb/guide/mac-help/mh40616/mac))
 
-1. Follow Apple’s guidance: [Open a Mac app from an unidentified developer](https://support.apple.com/en-gb/guide/mac-help/mh40616/mac)
-2. Open a terminal in the folder that contains `Beam.app` and run:
+1. Open the app, and close the message with **Done** (or **OK**).
+2. Choose Apple menu > **System Settings**, then click **Privacy & Security** in
+   the sidebar.
+3. Scroll down to **Security**. Next to the message that Beam was blocked, click
+   **Open Anyway**. The button is there for about an hour after you try to open
+   the app.
+4. Enter your login password, then click **OK**, and **Open Anyway** again.
 
-`xattr -dr com.apple.quarantine Beam.app`
+**Option 2: Terminal.** Remove the download quarantine from the app, then open
+it again:
 
-Then open the app again.
+```bash
+xattr -dr com.apple.quarantine /Applications/beam-mac-*.app
+```
 
-For other macOS security prompts, check:
+Use the folder you moved the app to if it is not Applications.
 
-1. App Settings
-2. Privacy & Security
-3. Automation
-4. Beam
-5. Ensure everything is checked
+### macOS asks to control other apps
 
-If you are building Beam on macOS, see [BUILD_MACOS.md](../BUILD_MACOS.md).
+AppleScript players (Music, Spotify, Swinsian, ...) need Beam to control them.
+When macOS asks, click **OK**. If you clicked **Don’t Allow**, open **System
+Settings** > **Privacy & Security** > **Automation**, find Beam, and turn on
+each player.
+
+If you are building Beam on macOS, see [BUILD_MACOS.md](../BUILD_MACOS).
 
 ## Linux — player not visible in Now Playing (MPRIS)
 
