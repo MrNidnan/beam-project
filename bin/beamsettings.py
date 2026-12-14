@@ -26,7 +26,6 @@
 # This Python file uses the following encoding: utf-8
 
 import json
-import wx
 import platform
 import logging
 import os
@@ -42,25 +41,8 @@ from copy import deepcopy
 # stringResources[] must be initialized before
 #
 class BeamSettings:
-    # Define Dictionaries
-    # these are static class variables
-    FontTypeDictionary = {"Decorative":wx.DECORATIVE, 
-                    "Default":wx.FONTFAMILY_DEFAULT,
-                    "Modern":wx.FONTFAMILY_MODERN,
-                    "Roman":wx.FONTFAMILY_ROMAN,
-                    "Script":wx.FONTFAMILY_SCRIPT,
-                    "Swiss":wx.FONTFAMILY_SWISS,
-                    "Teletype":wx.FONTFAMILY_TELETYPE
-                    }
-    FontWeightDictionary = {"Bold":wx.BOLD,
-                   "Light":wx.FONTWEIGHT_LIGHT,
-                   "Normal":wx.FONTWEIGHT_NORMAL
-                    }
-    FontStyleDictionary = {"Italic":wx.ITALIC,
-                  "Normal":wx.FONTSTYLE_NORMAL,
-                  "Slant":wx.FONTSTYLE_SLANT
-                    }
-
+    # Font family/weight/style are stored as names ("Bold", "Italic", ...) in
+    # beamconfig.json; each UI maps them to toolkit constants (bin/ui/wx/fonts.py).
 
     def __init__(self):
         # load strings from strings.json
@@ -81,6 +63,8 @@ class BeamSettings:
         self._isDirty = False
         self._suspendDirtyTracking = False
         self._oladIsRunning = 0
+        # Settings at the last explicit "Save to profile" (see profilesettings.py).
+        self._profileSnapshot = None
 
     def _markDirty(self):
         if not self._suspendDirtyTracking:
@@ -101,6 +85,14 @@ class BeamSettings:
         return self._dmxDefinitions
     def getDMXdeviceList(self):
         return self._dmxDefinitions.getDeviceList()
+
+    def getConfigData(self):
+        """The live settings dict (used by bin/core/settings_schema.py)."""
+        return self._beamConfigData
+
+    def getModuleNames(self):
+        """Media player modules available on this OS."""
+        return list(getattr(self, '_moduleNames', []))
 
     def getSelectedModuleName(self):
         return self._beamConfigData['Module']
@@ -307,6 +299,20 @@ class BeamSettings:
         return self._beamConfigData['MoodTransition']
     def setMoodTransition(self, moodTransition):
         self._beamConfigData['MoodTransition'] = moodTransition
+        self._markDirty()
+
+    # Transition between two songs that keep the same mood (new key in v1.0.0;
+    # missing in older files, which means the default).
+    SONG_TRANSITION_FADE_TEXT = 'Fade text'
+    SONG_TRANSITION_SAME_AS_MOODS = 'Same as moods'
+    SONG_TRANSITION_NONE = 'No transition'
+    SONG_TRANSITIONS = (SONG_TRANSITION_FADE_TEXT, SONG_TRANSITION_SAME_AS_MOODS, SONG_TRANSITION_NONE)
+
+    def getSongTransition(self):
+        value = self._beamConfigData.get('SongTransition', self.SONG_TRANSITION_FADE_TEXT)
+        return value if value in self.SONG_TRANSITIONS else self.SONG_TRANSITION_FADE_TEXT
+    def setSongTransition(self, songTransition):
+        self._beamConfigData['SongTransition'] = songTransition
         self._markDirty()
 
     def getMoodTransitionSpeed(self):
@@ -643,6 +649,7 @@ class BeamSettings:
     def loadProfiles(self):
         beamConfigData, defaultConfigData = self._profileSettings.loadProfiles()
         self.__setConfigData(beamConfigData, defaultConfigData)
+        self._loadProfileSnapshot()
 
         return
 
@@ -665,10 +672,14 @@ class BeamSettings:
         if beamConfigData is None:
             return
         self.__setConfigData(beamConfigData, defaultConfigData)
+        self._loadProfileSnapshot()
 
     def createProfile(self, name, source='current'):
         profile, configData, defaultConfigData = self._profileSettings.createProfile(name, self._beamConfigData, source)
         self.__setConfigData(configData, defaultConfigData)
+        # A new profile starts saved: its snapshot is what it was created from.
+        self._profileSnapshot = deepcopy(self._beamConfigData)
+        self._profileSettings.saveProfileSnapshot(profile['Id'], self._profileSnapshot)
         return deepcopy(profile)
 
     def renameProfile(self, profileId, newName):
@@ -678,6 +689,37 @@ class BeamSettings:
         beamConfigData, defaultConfigData = self._profileSettings.deleteProfile(profileId)
         if beamConfigData is not None:
             self.__setConfigData(beamConfigData, defaultConfigData)
+            self._loadProfileSnapshot()
+
+    ###########################################################
+    # Profile snapshots: "Save to profile" / "Revert to profile"
+    ###########################################################
+    def _loadProfileSnapshot(self):
+        # Without a saved snapshot the profile as loaded is the baseline.
+        snapshot = self._profileSettings.loadProfileSnapshot(self.getActiveProfileId())
+        self._profileSnapshot = snapshot if snapshot is not None else deepcopy(self._beamConfigData)
+
+    def hasChangesSinceProfileSave(self):
+        if self._profileSnapshot is None:
+            return False
+        return self._profileSnapshot != self._beamConfigData
+
+    def saveToProfile(self):
+        """Save the current settings as the active profile's snapshot."""
+        self.saveActiveProfile()
+        self._profileSnapshot = deepcopy(self._beamConfigData)
+        self._profileSettings.saveProfileSnapshot(self.getActiveProfileId(), self._profileSnapshot)
+
+    def revertToProfile(self):
+        """Go back to the last saved snapshot. Returns False if there is none."""
+        if self._profileSnapshot is None:
+            return False
+        defaultConfigData = self.loadConfigData(self.getDefaultConfigFilePath())
+        self.__setConfigData(deepcopy(self._profileSnapshot), defaultConfigData)
+        # Loading normalises the data; compare against what is loaded now.
+        self._profileSnapshot = deepcopy(self._beamConfigData)
+        self.markDirty()
+        return True
 
     def _migrate_background_reference_value(self, background_value, context):
         normalized_value = '' if background_value is None else str(background_value).strip()
@@ -743,6 +785,23 @@ class BeamSettings:
                     display_index,
                 )
 
+    def _migrate_display_item_fitting_defaults_in_memory(self):
+        for mood_index, mood in enumerate(self._beamConfigData.get('Moods', [])):
+            for display_index, display_item in enumerate(mood.get('Display', [])):
+                field_name = str(display_item.get('Field', '')).strip()
+                alignment = str(display_item.get('Alignment', '')).strip()
+                text_flow = str(display_item.get('TextFlow', 'Cut')).strip()
+                if (field_name != '%Title' or alignment != 'Center'
+                        or text_flow != 'Wrap' or 'MaxLines' in display_item):
+                    continue
+
+                display_item['MaxLines'] = 2
+                logging.info(
+                    "BeamSettings: migrated mood[%s] display[%s] title MaxLines to 2",
+                    mood_index,
+                    display_index,
+                )
+
     def _migrate_background_config_in_memory(self, defaultConfigData):
         for mood_index, mood in enumerate(self._beamConfigData.get('Moods', [])):
             mood['Background'] = self._migrate_background_reference_value(
@@ -759,6 +818,7 @@ class BeamSettings:
             )
 
         self._migrate_title_text_flow_in_memory()
+        self._migrate_display_item_fitting_defaults_in_memory()
 
 
     #
@@ -840,7 +900,15 @@ class BeamSettings:
                     "BeamSettings.__setConfigData(): selected DMX device '" + self.getSelectedU2DMXdeviceName() + "' does not exist")
                 self.setSelectedU2DMXdeviceName(self._U2DMXdeviceName[0])
 
-            if self.getLogPath() == '':
+            logPath = self.getLogPath()
+            if logPath == '':
+                self.setLogPath(getBeamConfigPath())
+            elif not os.path.isdir(logPath) and not os.path.isdir(os.path.dirname(os.path.normpath(logPath))):
+                # A config copied from another machine or user account can carry
+                # an absolute LogPath (e.g. C:\Users\<other>\.beam) that cannot be
+                # created here; fall back to the default instead of stdout-only.
+                logging.warning("BeamSettings.__setConfigData(): log path '" + logPath
+                                + "' is unusable on this machine, using '" + getBeamConfigPath() + "'")
                 self.setLogPath(getBeamConfigPath())
             self._oladIsRunning = 0
         finally:

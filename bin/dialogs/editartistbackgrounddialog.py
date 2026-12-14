@@ -41,38 +41,44 @@ def _get_background_label_path(background_reference):
     return resolved_background['absolutePath'] or resolved_background['relativePath'] or str(background_reference or '')
 
 
-class EditArtistBackgroundDialog(wx.Dialog):
-    def __init__(self, moodsPanel, rowSelected, mode):
-        xpos, ypos = moodsPanel.GetScreenPosition()
-        # No fixed size: GTK controls are much taller than on Windows/macOS, so a
-        # hard-coded size squeezed the Background section to nothing on Linux.
-        # The dialog is fitted to its content in _fit_to_content().
-        wx.Dialog.__init__(self, moodsPanel, title=mode, pos=(xpos + 50, ypos + 50),
-                           style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
+def create_default_artist_background_mapping():
+    return {
+        'Name': 'New artist background',
+        'Field': '%AlbumArtist',
+        'Operator': 'is',
+        'Value': '',
+        'Background': '',
+        'Mode': 'blend',
+        'Opacity': 35,
+        'RotateBackground': 'no',
+        'RotateTimer': 120,
+        'Active': 'yes',
+    }
+
+
+#
+# Artist background mapping editor panel, embedded in the right column of the
+# moods panel. Always edits an existing mapping; the moods panel creates the
+# mapping first when adding and calls saveChanges() before switching selection.
+#
+class ArtistBackgroundEditorPanel(wx.Panel):
+    def __init__(self, parent, moodsPanel, rowSelected):
+        wx.Panel.__init__(self, parent)
 
         self.moodsPanel = moodsPanel
         self.rowSelected = rowSelected
-        self.mode = mode
-        self.mapping = {}
 
         mappings = beamSettings.getArtistBackgroundMappings()
         if self.rowSelected < len(mappings):
             self.mapping = dict(mappings[self.rowSelected])
         else:
-            self.mapping = {
-                'Name': 'New artist background',
-                'Field': '%AlbumArtist',
-                'Operator': 'is',
-                'Value': '',
-                'Background': '',
-                'Mode': 'blend',
-                'Opacity': 35,
-                'RotateBackground': 'no',
-                'RotateTimer': 120,
-                'Active': 'yes',
-            }
+            self.mapping = create_default_artist_background_mapping()
 
-        panel = wx.Panel(self)
+        # Content scrolls when taller than the editor column instead of being
+        # squeezed: GTK controls are much taller than on Windows/macOS, which
+        # collapsed the Background section to nothing on Linux.
+        panel = wx.ScrolledWindow(self)
+        panel.SetScrollRate(0, 12)
         self.panel = panel
         font = wx.Font(12, wx.DEFAULT, wx.NORMAL, wx.BOLD)
 
@@ -135,7 +141,7 @@ class EditArtistBackgroundDialog(wx.Dialog):
         self.BackgroundBrowseButton = wx.Button(image_panel, label='Browse image...')
         self.BackgroundBrowseButton.Bind(wx.EVT_BUTTON, self.OnBrowseImage)
         self.CurrentBackground = wx.StaticText(image_panel, wx.ID_ANY, "", style=wx.ST_ELLIPSIZE_MIDDLE | wx.ST_NO_AUTORESIZE)
-        # Long paths must not widen the dialog; the label ellipsizes instead.
+        # Long paths must not widen the editor; the label ellipsizes instead.
         self.CurrentBackground.SetMinSize((image_panel.FromDIP(120), -1))
         image_sizer = wx.BoxSizer(wx.HORIZONTAL)
         image_sizer.Add(self.BackgroundBrowseButton, flag=wx.RIGHT | wx.ALIGN_CENTER_VERTICAL, border=10)
@@ -170,11 +176,9 @@ class EditArtistBackgroundDialog(wx.Dialog):
             background_box.Add(option_panel, flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=10)
 
         buttonSizer = wx.BoxSizer(wx.HORIZONTAL)
-        okButton = wx.Button(panel, wx.ID_OK, 'OK')
-        okButton.Bind(wx.EVT_BUTTON, self.OnOk)
-        cancelButton = wx.Button(panel, wx.ID_CANCEL, 'Cancel')
-        buttonSizer.Add(okButton, flag=wx.RIGHT, border=10)
-        buttonSizer.Add(cancelButton)
+        saveButton = wx.Button(panel, label='Save')
+        saveButton.Bind(wx.EVT_BUTTON, self.OnSave)
+        buttonSizer.Add(saveButton)
 
         sizer = wx.BoxSizer(wx.VERTICAL)
         sizer.Add(title, flag=wx.LEFT | wx.TOP, border=10)
@@ -182,32 +186,19 @@ class EditArtistBackgroundDialog(wx.Dialog):
         sizer.Add(background_box, proportion=1, flag=wx.EXPAND | wx.LEFT | wx.RIGHT, border=10)
         sizer.Add(buttonSizer, flag=wx.ALIGN_RIGHT | wx.ALL, border=10)
         panel.SetSizer(sizer)
-
-        dialog_sizer = wx.BoxSizer(wx.VERTICAL)
-        dialog_sizer.Add(panel, proportion=1, flag=wx.EXPAND)
-        self.SetSizer(dialog_sizer)
+        outer_sizer = wx.BoxSizer(wx.VERTICAL)
+        outer_sizer.Add(panel, 1, flag=wx.EXPAND)
+        self.SetSizer(outer_sizer)
 
         self._set_selected_background_type(self._resolve_initial_background_type())
         self.OnOpacityChanged(None)
         self.updateModeControls()
         self._update_background_controls_state()
-        self._fit_to_content()
+        self._refit_content()
 
-    def _fit_to_content(self):
-        # Grow the dialog so every control is visible (never shrink below what the
-        # user resized it to), and keep it within the current display.
+    def _refit_content(self):
         self.panel.Layout()
-        best = self.GetSizer().ComputeFittingWindowSize(self) if self.GetSizer() else self.GetBestSize()
-        best_width = max(best.width, self.FromDIP(520))
-        best_height = best.height
-        display_index = wx.Display.GetFromWindow(self)
-        if display_index != wx.NOT_FOUND:
-            area = wx.Display(display_index).GetClientArea()
-            best_width = min(best_width, area.width)
-            best_height = min(best_height, area.height)
-        self.SetMinSize((best_width, best_height))
-        current = self.GetSize()
-        self.SetSize((max(current.width, best_width), max(current.height, best_height)))
+        self.panel.FitInside()
         self.Layout()
 
     #
@@ -233,9 +224,10 @@ class EditArtistBackgroundDialog(wx.Dialog):
         for type_index, option_panel in enumerate(self._background_option_panels):
             option_panel.Show(type_index == selection)
         self._update_background_labels()
-        self.panel.Layout()
         if self.GetSizer() is not None:
-            self._fit_to_content()
+            self._refit_content()
+        else:
+            self.panel.Layout()
         self.panel.Refresh()
 
     def OnBackgroundTypeChanged(self, event):
@@ -366,7 +358,12 @@ class EditArtistBackgroundDialog(wx.Dialog):
         finally:
             open_dialog.Destroy()
 
-    def OnOk(self, event):
+    def OnSave(self, event):
+        self.saveChanges()
+
+    def saveChanges(self):
+        if not self or self.IsBeingDeleted():
+            return
         mappings = beamSettings.getArtistBackgroundMappings()
         self.mapping['Name'] = self.NameField.GetValue().strip() or 'Artist background'
         self.mapping['Field'] = self.FieldDropdown.GetValue()
@@ -391,6 +388,7 @@ class EditArtistBackgroundDialog(wx.Dialog):
             if insert_index > self.rowSelected:
                 insert_index -= 1
         mappings.insert(insert_index, dict(self.mapping))
+        self.rowSelected = insert_index
 
         beamSettings.markDirty()
         self.moodsPanel.BuildArtistBackgroundList()
@@ -398,4 +396,3 @@ class EditArtistBackgroundDialog(wx.Dialog):
             self.moodsPanel.applyCommittedSettings()
         else:
             self.moodsPanel.updateSettings()
-        self.Destroy()

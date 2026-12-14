@@ -8,6 +8,7 @@ from copy import deepcopy
 
 from bin.beamsettings import beamSettings
 from bin.beamutils import getBeamHomePath
+from bin.core.listeners import ListenerConfig, apply_listener, describe_bind_error
 from bin.mutagenutils import readCoverArtData
 from bin.network.events import build_event
 from bin.network.schema import empty_snapshot, snapshot_from_display_data
@@ -16,6 +17,24 @@ try:
     from aiohttp import web
 except ImportError:
     web = None
+
+
+# Seconds a stopping server waits for open requests before closing them.
+SHUTDOWN_TIMEOUT = 1.0
+
+
+def _runner_takes_shutdown_timeout():
+    """True if AppRunner accepts shutdown_timeout (aiohttp 3.9+).
+
+    aiohttp 3.8 (e.g. Ubuntu 22.04's python3-aiohttp) takes it on TCPSite
+    instead. It does not reject it on AppRunner, but passes it on to every
+    connection handler, so every request fails while the port is bound.
+    """
+    import inspect
+    try:
+        return 'shutdown_timeout' in inspect.signature(web.BaseRunner.__init__).parameters
+    except (TypeError, ValueError):
+        return False
 
 
 class BeamNetworkService(object):
@@ -32,6 +51,12 @@ class BeamNetworkService(object):
         self._stopping = False
         self._available = web is not None
         self._sequence = 0
+        # Address requested by the last start(); the one actually bound once the
+        # bind succeeded (None while stopped or if the bind failed).
+        self._bind_config = None
+        self._active_config = None
+        self._bind_ready = threading.Event()
+        self._bind_error = None
         self._latest_snapshot = empty_snapshot(beamSettings)
         self._latest_serialized = json.dumps(self._latest_snapshot, sort_keys=True)
 
@@ -44,10 +69,37 @@ class BeamNetworkService(object):
         self._loop = None
         self._started = False
         self._stopping = False
+        self._active_config = None
 
-    def start(self):
-        if not beamSettings.getNetworkServiceEnabled():
-            return
+    @staticmethod
+    def configured_listener():
+        """The listener the settings ask for."""
+        return ListenerConfig(
+            beamSettings.getNetworkServiceEnabled(),
+            beamSettings.getNetworkServiceHost(),
+            beamSettings.getNetworkServicePort(),
+        )
+
+    def is_running(self):
+        return self._active_config is not None
+
+    def active_listener(self):
+        """ListenerConfig bound right now, or None."""
+        return self._active_config
+
+    def client_count(self):
+        return len(self._clients)
+
+    def start(self, config=None):
+        """Start the listener in the background (does not wait for the bind).
+
+        Without `config`, uses the settings and does nothing when the network
+        display is disabled.
+        """
+        if config is None:
+            config = self.configured_listener()
+            if not config.enabled:
+                return
 
         if not self._available:
             logging.warning('Beam network service disabled: aiohttp is not installed.')
@@ -59,22 +111,59 @@ class BeamNetworkService(object):
         try:
             self._started = True
             self._stopping = False
+            self._bind_config = config.normalized()
+            self._bind_error = None
+            self._bind_ready.clear()
             self._thread = threading.Thread(target=self._run_server, name='BeamNetworkService', daemon=True)
             self._thread.start()
         except Exception as e:
             self._reset_runtime_state()
             logging.error('Beam network service failed to start.', exc_info=True)
 
+    def start_and_wait(self, config, timeout=5.0):
+        """Start on `config` and wait for the bind. None on success, else a message."""
+        if not self._available:
+            return 'The network display needs the aiohttp package, which is not installed.'
+        if self._started:
+            return 'The network display is already running.'
+
+        self.start(config)
+        thread = self._thread
+        if not self._bind_ready.wait(timeout):
+            return 'Timed out starting the network display on {0}.'.format(config.address())
+        if self._bind_error is not None:
+            # The server thread is unwinding; let it release everything first.
+            if thread is not None:
+                thread.join(timeout=5)
+            return self._bind_error
+        return None
+
+    def apply_config(self, new_config, commit, force=False):
+        """Move the running service to `new_config` (see bin/core/listeners.py).
+
+        Blocking: call from a worker thread. `commit(config)` writes the values
+        to the settings once the service runs on them.
+        """
+        return apply_listener(
+            new_config,
+            self.active_listener(),
+            start=self.start_and_wait,
+            stop=self.stop,
+            commit=commit,
+            force=force,
+        )
+
     def stop(self):
+        """Stop the service. True once it is fully stopped and its port released."""
         if not self._started:
-            return
+            return True
 
         loop = self._loop
         thread = self._thread
 
         if loop is None or thread is None:
             self._reset_runtime_state()
-            return
+            return True
 
         self._stopping = True
 
@@ -104,11 +193,12 @@ class BeamNetworkService(object):
                 'Beam network service thread did not stop within timeout; '
                 'port may still be held. Relaunch Beam to recover.'
             )
-            return
+            return False
 
         # The server thread's own finally clause also resets runtime state once it
         # unwinds; doing it here guarantees a clean slate for an immediate restart.
         self._reset_runtime_state()
+        return True
 
     def publish_display_state(self, display_data):
         if not self._started:
@@ -165,31 +255,44 @@ class BeamNetworkService(object):
         app.router.add_get('/media/cover-art/current', self._handle_cover_art)
         app.router.add_static('/static/', self._get_static_directory())
 
-        self._runner = web.AppRunner(app, shutdown_timeout=1.0)
+        if _runner_takes_shutdown_timeout():
+            runner_options, site_options = {'shutdown_timeout': SHUTDOWN_TIMEOUT}, {}
+        else:
+            runner_options, site_options = {}, {'shutdown_timeout': SHUTDOWN_TIMEOUT}
+        self._runner = web.AppRunner(app, **runner_options)
+        config = self._bind_config or self.configured_listener()
+        bound = False
 
         try:
             self._loop.run_until_complete(self._runner.setup())
             self._site = web.TCPSite(
                 self._runner,
-                beamSettings.getNetworkServiceHost(),
-                beamSettings.getNetworkServicePort(),
+                config.host,
+                config.port,
                 # Without SO_REUSEADDR a just-stopped listener lingers in
                 # TIME_WAIT and the same port cannot be rebound on an immediate
                 # restart (e.g. after changing the port or relaunching Beam),
                 # which is what leaves "old" ports apparently still held.
                 reuse_address=True,
+                **site_options,
             )
             self._loop.run_until_complete(self._site.start())
-            logging.info(
-                'Beam network service listening on http://{0}:{1}'.format(
-                    beamSettings.getNetworkServiceHost(),
-                    beamSettings.getNetworkServicePort(),
-                )
-            )
+            bound = True
+            self._active_config = config
+            self._bind_ready.set()
+            logging.info('Beam network service listening on http://{0}'.format(config.address()))
             self._loop.run_forever()
         except Exception as e:
-            logging.error('Beam network service failed during setup or runtime.', exc_info=True)
+            if not bound:
+                # Expected for a busy port or a bad host: one clear line, no traceback.
+                self._bind_error = describe_bind_error(e, config)
+                logging.error('Beam network service could not start: %s', self._bind_error)
+            else:
+                logging.error('Beam network service failed while running.', exc_info=True)
         finally:
+            self._active_config = None
+            if not bound:
+                self._bind_ready.set()
             try:
                 if self._runner is not None:
                     self._loop.run_until_complete(asyncio.wait_for(self._runner.cleanup(), timeout=3))
@@ -201,6 +304,7 @@ class BeamNetworkService(object):
                 self._reset_runtime_state()
 
     async def _shutdown(self):
+        await self._finish_accepted_connections()
         clients = list(self._clients)
         # WebSocketResponse.close() sends a close frame and then waits (up to
         # ~10s by default) for the peer's acknowledgement. A browser tab that
@@ -246,6 +350,21 @@ class BeamNetworkService(object):
         # Stop run_forever() only after aiohttp teardown has completed.
         if self._loop is not None and not self._loop.is_closed():
             self._loop.call_soon(self._loop.stop)
+
+    @staticmethod
+    async def _finish_accepted_connections():
+        """Let connections that were just accepted finish their setup.
+
+        asyncio accepts a socket at once but sets up its transport (and the
+        aiohttp handler) in a task that runs a few loop turns later. If the
+        server closes first, that setup fails silently on Python < 3.12
+        (asyncio's Server._attach asserts the server is open) and leaves the
+        socket open, holding the port, until garbage collection. Giving these
+        tasks their turns before closing lets aiohttp see the connections and
+        close them in its shutdown.
+        """
+        for _ in range(3):
+            await asyncio.sleep(0)
 
     async def _close_client(self, client, code=1001, message=b''):
         try:

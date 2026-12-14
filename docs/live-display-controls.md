@@ -1,21 +1,22 @@
 # Live Display Controls
 
-The buttons at the bottom of the main window give you instant, manual control of
-the projected display during an event.
+The buttons in the top bar of the main window (`Display`, `Blackout`, `Message`)
+give you instant, manual control of the projected display during an event. They
+are there on every page.
 
 These controls are **temporary overrides**. They do **not** change your moods,
 rules, player state, or background rotation — those keep running underneath.
 Nothing here is saved: everything resets to inactive the next time Beam starts.
 
-## Show Message / Clear Message
+## Message / Clear message
 
 Opens a small dialog where you type a message and pick how long it stays on screen
 (**5–60 seconds**, default 15). The message appears centered, in large white text,
 on the preview, the projector, and the browser display. It disappears
 automatically when the time runs out.
 
-While a message is showing, the button becomes **Clear Message** so you can remove
-it early.
+While a message is showing, the button becomes **Clear message (N s)**, counting
+down, so you can remove it early.
 
 A message still appears **on top of a blackout**, so you can black out the screen
 and then show only a short message.
@@ -29,7 +30,10 @@ and then show only a short message.
 
 ## Display
 
-Shows or hides the projector window.
+Shows or hides the projector window. While it is shown the button reads
+**Hide display**. The arrow next to it opens a menu to pick the screen and switch
+to full screen. In the display window itself, `F11` or a double-click toggles full
+screen, `Esc` leaves it, and right-click opens the same menu.
 
 ## Blackout / Resume
 
@@ -38,21 +42,19 @@ and background rotation keep running in the background — only the output is hi
 While blackout is active the button becomes **Resume**; press it to return to the
 live display.
 
-## Status bar display state
+## Where to see the current state
 
-The bottom status bar summarizes the current state:
-
-```
-Player: Playing | Mood: Tango | Display: ON | Network: OFF
-```
-
-- **Player** — current playback status from your music player.
-- **Mood** — the mood currently selected.
-- **Display** — `ON` when the projector window is open, `OFF` when closed, or
-  `BLACKOUT` while blackout is active.
-- **Message** — shown only while a temporary message is active; counts down the
-  seconds remaining, e.g. `Message: 12s`.
-- **Network** — `ON` when the browser/tablet display is enabled, otherwise `OFF`.
+- **Top bar** — `● Foobar2000 · Playing · Mood: Tango`: your music player, its
+  playback status and the mood currently shown. The dot is green while playing.
+  The buttons show the overrides: `Hide display` while the display is open,
+  `Resume` during a blackout, `Clear message (12 s)` while a message is shown.
+- **Caption under the live preview** — `Live preview · Blackout · Message (12 s)`,
+  in red while an override is active, plus `display hidden` when the projector
+  window is closed. The preview itself shows exactly what the audience sees,
+  blackout and messages included.
+- **Status bar** — the active profile and save state on the left, and
+  `Network: 192.168.1.4:8765` (or `Network: off`) for the browser/tablet display
+  on the right.
 
 ## Good to know
 

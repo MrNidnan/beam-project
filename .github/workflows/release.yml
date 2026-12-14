@@ -19,12 +19,22 @@ jobs:
     outputs:
       release_tag: ${{ steps.version.outputs.release_tag }}
       release_notes: ${{ steps.release_notes.outputs.release_notes }}
+      # Qt UI (default since v1.0.0): beam-win-*, beam-lin-*.
       windows_artifact_name: ${{ steps.version.outputs.windows_artifact_name }}
-      windows_artifact_path: ${{ steps.version.outputs.windows_artifact_path }}
       windows_release_file: ${{ steps.version.outputs.windows_release_file }}
       linux_artifact_name: ${{ steps.version.outputs.linux_artifact_name }}
-      linux_artifact_path: ${{ steps.version.outputs.linux_artifact_path }}
       linux_release_file: ${{ steps.version.outputs.linux_release_file }}
+      mac_arm64_artifact_name: ${{ steps.version.outputs.mac_arm64_artifact_name }}
+      mac_arm64_release_file: ${{ steps.version.outputs.mac_arm64_release_file }}
+      mac_intel_artifact_name: ${{ steps.version.outputs.mac_intel_artifact_name }}
+      mac_intel_release_file: ${{ steps.version.outputs.mac_intel_release_file }}
+      # wx UI, still published for one release (docs/QT_MIGRATION_PLAN.md, Phase 7).
+      wx_windows_artifact_name: ${{ steps.version.outputs.wx_windows_artifact_name }}
+      wx_windows_artifact_path: ${{ steps.version.outputs.wx_windows_artifact_path }}
+      wx_windows_release_file: ${{ steps.version.outputs.wx_windows_release_file }}
+      wx_linux_artifact_name: ${{ steps.version.outputs.wx_linux_artifact_name }}
+      wx_linux_artifact_path: ${{ steps.version.outputs.wx_linux_artifact_path }}
+      wx_linux_release_file: ${{ steps.version.outputs.wx_linux_release_file }}
 
     steps:
       - name: Checkout
@@ -43,16 +53,24 @@ jobs:
           elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
             RELEASE_TAG="$GITHUB_REF_NAME"
           else
-            RELEASE_TAG=$(python3 -c "import json; from pathlib import Path; version = json.loads(Path('resources/json/strings.json').read_text(encoding='utf-8'))['version']; print('v' + version.removesuffix('.0'))")
+            RELEASE_TAG=$(python3 -c "import json; from pathlib import Path; version = json.loads(Path('resources/json/strings.json').read_text(encoding='utf-8'))['version']; parts = version.split('.'); parts = parts[:3] if len(parts) == 4 and parts[3] == '0' else parts; print('v' + '.'.join(parts))")
           fi
 
           echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
           echo "windows_artifact_name=beam-win-$RELEASE_TAG" >> "$GITHUB_OUTPUT"
-          echo "windows_artifact_path=dist/beam-win-$RELEASE_TAG.exe" >> "$GITHUB_OUTPUT"
           echo "windows_release_file=release-artifacts/beam-win-$RELEASE_TAG.exe" >> "$GITHUB_OUTPUT"
           echo "linux_artifact_name=beam-lin-$RELEASE_TAG" >> "$GITHUB_OUTPUT"
-          echo "linux_artifact_path=dist/beam-lin-$RELEASE_TAG" >> "$GITHUB_OUTPUT"
           echo "linux_release_file=release-artifacts/beam-lin-$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "mac_arm64_artifact_name=beam-mac-arm64-$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "mac_arm64_release_file=release-artifacts/beam-mac-arm64-$RELEASE_TAG.zip" >> "$GITHUB_OUTPUT"
+          echo "mac_intel_artifact_name=beam-mac-intel-$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "mac_intel_release_file=release-artifacts/beam-mac-intel-$RELEASE_TAG.zip" >> "$GITHUB_OUTPUT"
+          echo "wx_windows_artifact_name=beam-wx-win-$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "wx_windows_artifact_path=dist/beam-wx-win-$RELEASE_TAG.exe" >> "$GITHUB_OUTPUT"
+          echo "wx_windows_release_file=release-artifacts/beam-wx-win-$RELEASE_TAG.exe" >> "$GITHUB_OUTPUT"
+          echo "wx_linux_artifact_name=beam-wx-lin-$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "wx_linux_artifact_path=dist/beam-wx-lin-$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "wx_linux_release_file=release-artifacts/beam-wx-lin-$RELEASE_TAG" >> "$GITHUB_OUTPUT"
 
       - name: Extract release notes from changelog
         id: release_notes
@@ -96,6 +114,7 @@ jobs:
           PY
 
   build-windows:
+    # wx UI (beam-wx-win-*).
     needs: prepare
     runs-on: windows-2022
 
@@ -125,7 +144,8 @@ jobs:
           .\.venv\Scripts\python.exe -m PyInstaller --noconfirm --noconsole --clean --onefile `
             --add-data "resources;resources" `
             --add-data "docs;docs" `
-            --name "${{ needs.prepare.outputs.windows_artifact_name }}" `
+            --exclude-module PySide6 `
+            --name "${{ needs.prepare.outputs.wx_windows_artifact_name }}" `
             beam.py
 
       - name: Import signing certificate
@@ -160,7 +180,7 @@ jobs:
 
           & $signtool sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com `
             /f beam-signing-cert.pfx /p "$env:WINDOWS_CERTIFICATE_PASSWORD" `
-            "${{ needs.prepare.outputs.windows_artifact_path }}"
+            "${{ needs.prepare.outputs.wx_windows_artifact_path }}"
 
       - name: Clean up signing certificate
         if: always()
@@ -171,13 +191,14 @@ jobs:
           }
 
       - name: Upload Windows artifact
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
-          name: ${{ needs.prepare.outputs.windows_artifact_name }}
-          path: ${{ needs.prepare.outputs.windows_artifact_path }}
+          name: ${{ needs.prepare.outputs.wx_windows_artifact_name }}
+          path: ${{ needs.prepare.outputs.wx_windows_artifact_path }}
           if-no-files-found: error
 
   build-linux:
+    # wx UI (beam-wx-lin-*).
     needs: prepare
     runs-on: ubuntu-22.04
 
@@ -215,14 +236,98 @@ jobs:
           python3 -m PyInstaller --noconfirm --noconsole --clean --onefile \
             --add-data "resources:resources" \
             --add-data "docs:docs" \
-            --name "${{ needs.prepare.outputs.linux_artifact_name }}" \
+            --exclude-module PySide6 \
+            --name "${{ needs.prepare.outputs.wx_linux_artifact_name }}" \
             beam.py
 
       - name: Upload Linux artifact
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
-          name: ${{ needs.prepare.outputs.linux_artifact_name }}
-          path: ${{ needs.prepare.outputs.linux_artifact_path }}
+          name: ${{ needs.prepare.outputs.wx_linux_artifact_name }}
+          path: ${{ needs.prepare.outputs.wx_linux_artifact_path }}
+          if-no-files-found: error
+
+  build-qt:
+    # Qt UI, the default since v1.0.0: beam-win-*, beam-lin-* and
+    # beam-mac-{arm64,intel}-*.zip (an app per Mac architecture, ad-hoc signed, with the
+    # MediaRemote adapter for Now Playing) are published.
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            label: win
+          - os: ubuntu-22.04
+            label: lin
+          - os: macos-15
+            label: mac-arm64
+          - os: macos-15-intel
+            label: mac-intel
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Build and smoke-test Qt artifact
+        uses: ./.github/actions/build-qt
+        with:
+          artifact-name: beam-${{ matrix.label }}-${{ needs.prepare.outputs.release_tag }}
+          upload: "false"
+
+      - name: Import signing certificate
+        if: matrix.label == 'win'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE_PFX_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_PFX_BASE64 }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_PFX_BASE64)) {
+            throw "WINDOWS_CERTIFICATE_PFX_BASE64 is missing"
+          }
+
+          $certBytes = [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_PFX_BASE64)
+          [IO.File]::WriteAllBytes("beam-signing-cert.pfx", $certBytes)
+
+      - name: Sign Windows executable
+        if: matrix.label == 'win'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_PASSWORD)) {
+            throw "WINDOWS_CERTIFICATE_PASSWORD is missing"
+          }
+
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe |
+            Where-Object { $_.FullName -match "\\x64\\signtool.exe$" } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1 -ExpandProperty FullName
+
+          if (-not $signtool) {
+            throw "signtool.exe not found on runner"
+          }
+
+          & $signtool sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com `
+            /f beam-signing-cert.pfx /p "$env:WINDOWS_CERTIFICATE_PASSWORD" `
+            "dist/beam-win-${{ needs.prepare.outputs.release_tag }}.exe"
+
+      - name: Clean up signing certificate
+        if: always() && matrix.label == 'win'
+        shell: pwsh
+        run: |
+          if (Test-Path "beam-signing-cert.pfx") {
+            Remove-Item "beam-signing-cert.pfx" -Force
+          }
+
+      - name: Upload Qt artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: beam-${{ matrix.label }}-${{ needs.prepare.outputs.release_tag }}
+          path: |
+            dist/beam-${{ matrix.label }}-${{ needs.prepare.outputs.release_tag }}
+            dist/beam-${{ matrix.label }}-${{ needs.prepare.outputs.release_tag }}.exe
+            dist/beam-${{ matrix.label }}-${{ needs.prepare.outputs.release_tag }}.zip
           if-no-files-found: error
 
   smoke-test:
@@ -230,21 +335,46 @@ jobs:
       - prepare
       - build-windows
       - build-linux
+      - build-qt
     runs-on: ubuntu-latest
     environment:
       name: release-smoke-test
 
     steps:
-      - name: Download Windows artifact
-        uses: actions/download-artifact@v5
+      - name: Download Windows artifact (Qt)
+        uses: actions/download-artifact@v7
         with:
           name: ${{ needs.prepare.outputs.windows_artifact_name }}
           path: release-artifacts
 
-      - name: Download Linux artifact
-        uses: actions/download-artifact@v5
+      - name: Download Linux artifact (Qt)
+        uses: actions/download-artifact@v7
         with:
           name: ${{ needs.prepare.outputs.linux_artifact_name }}
+          path: release-artifacts
+
+      - name: Download macOS Apple silicon artifact (Qt)
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.prepare.outputs.mac_arm64_artifact_name }}
+          path: release-artifacts
+
+      - name: Download macOS Intel artifact (Qt)
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.prepare.outputs.mac_intel_artifact_name }}
+          path: release-artifacts
+
+      - name: Download Windows artifact (wx)
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.prepare.outputs.wx_windows_artifact_name }}
+          path: release-artifacts
+
+      - name: Download Linux artifact (wx)
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.prepare.outputs.wx_linux_artifact_name }}
           path: release-artifacts
 
       - name: Summarize manual smoke test
@@ -257,14 +387,20 @@ jobs:
             echo "Approve this environment after you have smoke-tested the packaged artifacts."
             echo
             echo "- Release tag: ${{ needs.prepare.outputs.release_tag }}"
-            echo "- Windows artifact: ${{ needs.prepare.outputs.windows_release_file }}"
-            echo "- Linux artifact: ${{ needs.prepare.outputs.linux_release_file }}"
+            echo "- Windows artifact (Qt, default): ${{ needs.prepare.outputs.windows_release_file }}"
+            echo "- Linux artifact (Qt, default): ${{ needs.prepare.outputs.linux_release_file }}"
+            echo "- macOS artifact (Qt, Apple silicon): ${{ needs.prepare.outputs.mac_arm64_release_file }}"
+            echo "- macOS artifact (Qt, Intel): ${{ needs.prepare.outputs.mac_intel_release_file }}"
+            echo "- Windows artifact (wx): ${{ needs.prepare.outputs.wx_windows_release_file }}"
+            echo "- Linux artifact (wx): ${{ needs.prepare.outputs.wx_linux_release_file }}"
             echo
             echo "Suggested checks:"
             echo "- Download each artifact from this workflow run."
             echo "- Launch Beam and confirm the main window opens without an immediate crash."
+            echo "- Qt builds: open every settings page, edit a mood, then open the same profile in the wx build and confirm nothing was lost."
             echo "- Verify the expected player module still loads with your release config."
             echo "- Close Beam cleanly and confirm a log file is written."
+            echo "- macOS: download the zip with a browser, unzip, open the app (System Settings > Privacy & Security > Open Anyway), pick Now Playing and press Test connection while music plays."
           } >> "$GITHUB_STEP_SUMMARY"
 
   publish-release:
@@ -272,20 +408,45 @@ jobs:
       - prepare
       - build-windows
       - build-linux
+      - build-qt
       - smoke-test
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download Windows artifact
-        uses: actions/download-artifact@v5
+      - name: Download Windows artifact (Qt)
+        uses: actions/download-artifact@v7
         with:
           name: ${{ needs.prepare.outputs.windows_artifact_name }}
           path: release-artifacts
 
-      - name: Download Linux artifact
-        uses: actions/download-artifact@v5
+      - name: Download Linux artifact (Qt)
+        uses: actions/download-artifact@v7
         with:
           name: ${{ needs.prepare.outputs.linux_artifact_name }}
+          path: release-artifacts
+
+      - name: Download macOS Apple silicon artifact (Qt)
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.prepare.outputs.mac_arm64_artifact_name }}
+          path: release-artifacts
+
+      - name: Download macOS Intel artifact (Qt)
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.prepare.outputs.mac_intel_artifact_name }}
+          path: release-artifacts
+
+      - name: Download Windows artifact (wx)
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.prepare.outputs.wx_windows_artifact_name }}
+          path: release-artifacts
+
+      - name: Download Linux artifact (wx)
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.prepare.outputs.wx_linux_artifact_name }}
           path: release-artifacts
 
       - name: Publish GitHub release
@@ -295,6 +456,10 @@ jobs:
           files: |
             ${{ needs.prepare.outputs.windows_release_file }}
             ${{ needs.prepare.outputs.linux_release_file }}
+            ${{ needs.prepare.outputs.mac_arm64_release_file }}
+            ${{ needs.prepare.outputs.mac_intel_release_file }}
+            ${{ needs.prepare.outputs.wx_windows_release_file }}
+            ${{ needs.prepare.outputs.wx_linux_release_file }}
           draft: true
           generate_release_notes: false
           body: |
@@ -304,7 +469,25 @@ jobs:
 
             ### Artifacts
 
-            - `${{ needs.prepare.outputs.windows_artifact_name }}.exe`
-            - `${{ needs.prepare.outputs.linux_artifact_name }}`
+            Beam now uses a new interface (Qt). Download these:
+
+            - Windows: `${{ needs.prepare.outputs.windows_artifact_name }}.exe`
+            - Linux: `${{ needs.prepare.outputs.linux_artifact_name }}`
+            - macOS, Apple silicon (M1 and later): `${{ needs.prepare.outputs.mac_arm64_artifact_name }}.zip`
+            - macOS, Intel: `${{ needs.prepare.outputs.mac_intel_artifact_name }}.zip`
+
+              Unzip it and move the app to Applications. It is not notarized, so macOS blocks the
+              first launch: open it once, then choose **Open Anyway** in System Settings >
+              Privacy & Security, or run
+              `xattr -dr com.apple.quarantine /Applications/beam-mac-*.app` in Terminal.
+
+            The previous interface (wx) is still available for this release only. Both use
+            the same settings and profiles, so you can switch back and forth:
+
+            - Windows: `${{ needs.prepare.outputs.wx_windows_artifact_name }}.exe`
+            - Linux: `${{ needs.prepare.outputs.wx_linux_artifact_name }}`
+
+            Please report anything the new interface does worse:
+            <https://github.com/MrNidnan/beam-project/issues>
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

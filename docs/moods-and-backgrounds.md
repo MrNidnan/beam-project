@@ -14,15 +14,58 @@ based on the current song or playback state. Each mood can define:
 - its own layout
 - its own background
 - its own DMX color settings (macOS/Linux)
-- an optional **Mood Timing** (timer)
+- an optional timer (**Show for**)
+
+### Editing moods
+
+Open the **Moods & Layout** page. The **Moods** tab lists your moods with their
+condition written as a sentence, for example `When Genre is Vals · while
+playing`:
+
+- tick a mood to turn it on, untick it to turn it off;
+- drag a mood to change the order. When several moods match a song, the
+  **lowest** one in the list wins. **Default (fallback)** is always first and is
+  used when no other mood matches;
+- `Add` creates a mood (a copy of the default look), `Delete` removes the
+  selected one.
+
+Select a mood to edit it below the list: its name, **When** (tag · condition ·
+values), **Play state**, **Show for**, background, text items and, on macOS/Linux,
+**Lighting (DMX)**. Everything applies right away and is saved automatically; you
+can switch moods or pages at any time without losing an edit.
+
+**Text items** are the texts of the mood. Select one in the list, or click it on
+the live preview, and change it in the editor under the list: the text (type `%`
+to pick a tag such as `%Title`), when to hide it, font, size, style, colour,
+alignment, position and line limits. Drag a text on the preview to move it.
 
 ![Mood editor](../images/user-manual/beam_mood_editor.png)
 
-## Timed moods (Mood Timing)
+### Transitions
 
-**Mood Timing** is measured in seconds:
+Above the mood list:
 
-- `0` — the mood stays active until the next normal song or playback change.
+- **Transition** is used when the mood changes, for example from a tanda to the
+  cortina: *Fade to black*, *Fade directly* or *No transition*, with its
+  duration. A fade to black takes half the duration to reach black and the full
+  duration to come back.
+- **Between songs** is used when the song changes but the mood stays, as
+  between the songs of a tanda:
+  - *Fade text* (default): the old text fades out and the new one fades in, in
+    about a second. The background stays as it is.
+  - *Same as moods*: use the mood transition for every song.
+  - *No transition*: the text changes at once.
+
+Edits made in Beam show on the display at once, without a transition.
+
+![Moods & Layout page showing the Between songs control set to Fade text](../images/user-manual/beam_moods_between_songs.png)
+
+## Timed moods (Show for)
+
+**Show for** is measured in seconds:
+
+- `0` (shown as **Until the song changes**) — the mood stays active until the next
+  normal song or playback change.
 - Greater than `0` — Beam keeps that mood's layout on screen for that many seconds
   after a track change, then falls back to your default mood layout and background.
   The current song info keeps showing, just with the default styling.
@@ -36,31 +79,31 @@ returns to your normal display automatically.
 2. Put the message text directly in one or more layout items.
 3. Set its background to **Keep existing** and raise **Readability** so the text
    is clearly legible over the current background.
-4. Give it a **Mood Timing** of, say, 20 seconds.
+4. Set **Show for** to, say, 20 seconds.
 5. Enable it when you want the message; it clears itself when the timer ends.
 
 ![Last tanda message mood](../images/user-manual/beam_mood_last_tanda_mood.jpg)
 
-> For quick, unplanned messages you can also use the **Show Message** button — see
+> For quick, unplanned messages you can also use the **Message** button — see
 > [Live Display Controls](../live-display-controls).
 
 ## Background modes
 
-In the mood editor, the **Background type** dropdown picks one of four types, and
-only the controls for that type are shown:
+In the mood editor, the **Background** dropdown picks one of four types, and only
+the controls for that type are shown:
 
 - **Keep existing** — does **not** change the background. The mood leaves whatever
   is already on screen in place. Ideal for timed message moods that overlay text
   without swapping the background. Shows the **Readability** slider.
 - **Color** — a solid color. Shows a color swatch button that opens the picker.
-- **Single image** — one image file (no rotation). Shows a `Browse image...`
-  button.
+- **Single image** — one image file (no rotation). Shows a `Choose image…`
+  button and a preview of the image.
 - **Image slideshow** — rotate through all images in a folder. Shows
-  `Choose folder...`, a `Change image every` interval, and a `Random order`
-  checkbox.
+  `Choose folder…`, a `Change image` interval, and a `Random order` checkbox.
 
 You can use bundled Beam backgrounds, your own imported images, or a rotating
-folder.
+folder. When you choose a file outside Beam's background library, Beam asks
+whether to import a copy into the library or use the file where it is.
 
 ## Readability slider
 
@@ -82,13 +125,21 @@ on top of (or replacing) the mood background. Matching prefers the album artist
 first, then falls back to the artist. Useful for a per-orchestra look over a venue
 slideshow.
 
+Set them up in the **Artist backgrounds** tab of the **Moods & Layout** page:
+turn on **Enable artist backgrounds**, then `Add` a mapping per orchestra: a name,
+**When** (for example `%AlbumArtist contains di sarli`), the mode (**blend** over
+the mood background with an opacity, **replace** it, or **off**), and the image or
+slideshow folder.
+
 ![Artist background mapping](../images/user-manual/beam_background_orchestra.png)
 
 ## Cover art as background
 
-Cover art / album art can be used as the artist background. It takes the default
-blend/replace mode and opacity; if you have defined a specific artist background,
-that one wins over cover art.
+On the **Artist backgrounds** tab, enable **Use cover art when no mapping
+matches** to use album art as a fallback. It uses the default blend or replace
+mode and opacity.
+
+![Artist backgrounds tab with the cover art fallback enabled](../images/user-manual/beam_artist_backgrounds.png)
 
 ![Cover art as background](../images/user-manual/beam_artist_background.png)
 

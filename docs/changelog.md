@@ -10,6 +10,13 @@ Latest releases and downloads:
 A friendly summary of the most notable changes in this fork. See the full
 changelog for every detail.
 
+- **Beam 1.0 — new interface (v1.0.0)** — one window with the live preview and the live
+  buttons always visible, no Save button, drag-and-drop moods/rules/text items,
+  click-and-drag texts on the preview, *Test connection*, profile save/revert,
+  and smoother GPU-drawn fades. The previous interface is still available in
+  this release (`beam-wx-…` downloads or `--ui=wx`); please tell us what you
+  miss.
+
 - **Played History (session setlists)** — auto-save the songs you played as text,
   CSV, and a best-effort M3U8 playlist (`Settings > Played History`).
 - **Live display controls** — temporary **Show Message** (5–60s) and

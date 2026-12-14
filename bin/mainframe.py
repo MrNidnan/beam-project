@@ -26,16 +26,15 @@
 # This Python file uses the following encoding: utf-8
 
 import logging
-import math
 import os
 import platform
 
 import wx
-import wx.lib.delayedresult
 
+from bin.app import BeamSession
 from bin.beamsettings import beamSettings
 from bin.beamutils import getBeamHomePath
-from bin.displaydata import DisplayData
+from bin.core.status import format_status_text
 from bin.dialogs.preferencespanels.displaypanel import DisplayPanel
 
 from bin.dialogs.preferencespanels.basicsettingspanel import BasicSettingsPanel
@@ -51,7 +50,7 @@ from bin.dialogs.logviewerdialog import LogViewerDialog
 from bin.dialogs.messagedialog import ShowMessageDialog
 from bin.dialogs import aboutdialog
 from bin.dialogs.displayframe import DisplayFrame
-from bin.network import BeamNetworkService
+from bin.ui.wx.scheduler import WxScheduler
 
 
 ###################################################################
@@ -68,12 +67,14 @@ class MainFrame(wx.Frame):
         # only required for display
         # self.SetDoubleBuffered(True)
 
-        self.displayData = DisplayData(self)
+        # All timers (here and in DisplayData) go through the scheduler so the
+        # core stays toolkit-neutral. The session (bin/app.py) owns the display
+        # data, the network service and the player-update timer.
+        self.scheduler = WxScheduler()
+        self.session = BeamSession(self, self.scheduler)
+        self.displayData = self.session.displayData
+        self.networkService = self.session.networkService
         self.displayFrame = DisplayFrame(self.displayData)
-        self.networkService = BeamNetworkService()
-        self.networkService.start()
-        self.displayData._apply_expired_display_state()
-        self.networkService.publish_display_state(self.displayData)
 
         # Set Icon
         appPath = getBeamHomePath()
@@ -82,25 +83,14 @@ class MainFrame(wx.Frame):
         self.SetIcon(self.favicon)
 
 
-        # start first update (worker) instantly
-        self.displayData.updateData()
-        # Initialize and start the timer for further updateData() in main loop
-        self.timer = wx.Timer(self)
-        self.Bind(wx.EVT_TIMER, self.displayData.updateData, self.timer)
-        # pyinstaller TypeError: Timer.Start(): argument 1 has unexpected type 'str'
-        self.timer.Start(beamSettings.getUpdtime())  # Refresh time in ms from config, default 6311
-
-        # faders
-        self.TransitionTimer = wx.Timer(self)
-        self.Bind(wx.EVT_TIMER, self.displayData.transition, self.TransitionTimer)
-        self.RotateBackgroundTimer = wx.Timer(self)
-        self.Bind(wx.EVT_TIMER, self.rotateBackground, self.RotateBackgroundTimer)
+        # Start the network display, the first player update (worker) and the
+        # repeating update timer. (Transition/rotation timers live in DisplayData.)
+        self.session.start()
+        self.timer = self.session.updateTimer
         # One-shot timer that clears the temporary message when it expires.
-        self.MessageTimer = wx.Timer(self)
-        self.Bind(wx.EVT_TIMER, self.onMessageExpired, self.MessageTimer)
+        self.MessageTimer = self.scheduler.create_timer(self.onMessageExpired)
         # 1s repeating timer to tick the message countdown in the status bar.
-        self.StatusTimer = wx.Timer(self)
-        self.Bind(wx.EVT_TIMER, self.onStatusTick, self.StatusTimer)
+        self.StatusTimer = self.scheduler.create_timer(self.onStatusTick)
 
         # Statusbar
         self.statusbar = self.CreateStatusBar(style=0)
@@ -177,10 +167,6 @@ class MainFrame(wx.Frame):
         ########################## END OF INITIALIZATION #########################
 
 
-    def rotateBackground(self, event=wx.EVT_TIMER):
-        # Starts, stops and executes the rotate-background function.
-        self.displayData.rotateBackground(event)
-
     #
     # Show 'Close dialog
     #
@@ -201,14 +187,9 @@ class MainFrame(wx.Frame):
 
 
     def destroyFrame(self):
-        try:
-            self._persistDirtySettings()
-        except Exception as e:
-            logging.error(e, exc_info=True)
-        try:
-            self.networkService.stop()
-        except Exception as e:
-            logging.error(e, exc_info=True)
+        self.scheduler.stop_all()
+        # Saves dirty settings and stops the network service.
+        self.session.shutdown()
         self.displayFrame.Hide()
         self.displayFrame.Destroy()
         self.Hide()
@@ -242,8 +223,7 @@ class MainFrame(wx.Frame):
 
 
     def _persistDirtySettings(self, force=False):
-        if force or beamSettings.isDirty():
-            beamSettings.dumpConfig()
+        self.session.persistDirtySettings(force)
 
 
     #
@@ -315,10 +295,10 @@ class MainFrame(wx.Frame):
 
             # Lightweight one-shot timer to clear the message and refresh once it
             # expires; no busy loop. Draw() also guards on the expiry timestamp.
-            self.MessageTimer.Stop()
-            self.MessageTimer.Start(int(max(1, duration_seconds)) * 1000, oneShot=True)
+            self.MessageTimer.stop()
+            self.MessageTimer.start(int(max(1, duration_seconds)) * 1000, one_shot=True)
             # 1s ticks keep the status-bar countdown current.
-            self.StatusTimer.Start(1000)
+            self.StatusTimer.start(1000)
             self.updateMessageButtonLabel()
             self.updateStatusBar()
         except Exception as e:
@@ -332,8 +312,8 @@ class MainFrame(wx.Frame):
             # Only log a clear/expire event if a message was actually active, so
             # idle button presses or duplicate timer fires do not spam events.
             was_active = self.displayData.isTempMessageActive()
-            self.MessageTimer.Stop()
-            self.StatusTimer.Stop()
+            self.MessageTimer.stop()
+            self.StatusTimer.stop()
             self.displayData.clearTempMessage()
             self.updateMessageButtonLabel()
             self.refreshDisplay(reload_panels=False)
@@ -346,19 +326,19 @@ class MainFrame(wx.Frame):
     #
     # Fired by MessageTimer when the temporary message duration elapses.
     #
-    def onMessageExpired(self, event):
+    def onMessageExpired(self):
         self.clearTempMessage(reason='expired')
 
     #
     # Fired every second while a message is active to update the countdown.
     # Self-heals: stops itself once the message is no longer active.
     #
-    def onStatusTick(self, event):
+    def onStatusTick(self):
         try:
             if self.displayData.isTempMessageActive():
                 self.updateStatusBar()
             else:
-                self.StatusTimer.Stop()
+                self.StatusTimer.stop()
                 self.updateMessageButtonLabel()
                 self.updateStatusBar()
         except Exception as e:
@@ -382,29 +362,11 @@ class MainFrame(wx.Frame):
     #
     def updateStatusBar(self):
         try:
-            playback = self.displayData.currentPlaybackStatus or "-"
-            mood = self.displayData.currentMoodName or "-"
-
-            if self.displayData.isBlackoutActive():
-                display_state = "BLACKOUT"
-            elif self.displayFrame.IsShown():
-                display_state = "ON"
-            else:
-                display_state = "OFF"
-
-            network_state = "ON" if beamSettings.getNetworkServiceEnabled() else "OFF"
-
-            segments = [
-                "Player: " + playback,
-                "Mood: " + mood,
-                "Display: " + display_state,
-            ]
-            if self.displayData.isTempMessageActive():
-                remaining = int(math.ceil(self.displayData.getTempMessageSecondsRemaining()))
-                segments.append("Message: " + str(max(0, remaining)) + "s")
-            segments.append("Network: " + network_state)
-
-            self.SetStatusText(" | ".join(segments))
+            self.SetStatusText(format_status_text(
+                self.displayData,
+                self.displayFrame.IsShown(),
+                beamSettings.getNetworkServiceEnabled(),
+            ))
         except Exception as e:
             logging.error(e, exc_info=True)
 
@@ -475,26 +437,38 @@ class MainFrame(wx.Frame):
             logging.error(e, exc_info=True)
 
     #
-    # Apply the current "Enable network display" setting to the running service.
-    # Stop first, then (re)start if enabled, so this also handles host/port
-    # changes by rebinding. Safe to call repeatedly; start()/stop() are guarded.
+    # Apply the network display settings to the running service as one
+    # transaction (bin/core/listeners.py): stop, wait for the port to be
+    # released, bind the new address, and roll back to the previous listener if
+    # the bind fails. The wx fields write host/port to the settings as they are
+    # typed, so on failure the settings are put back to what is running and the
+    # panel is reloaded, keeping the saved profile in step with the listener.
     #
     def applyNetworkServiceState(self, reason=None):
         try:
             if reason:
                 logging.info('Applying network display changes (%s).', reason)
-            self.networkService.stop()
-            if beamSettings.getNetworkServiceEnabled():
-                self.networkService.start()
-                self.networkService.publish_display_state(self.displayData)
-                if reason:
-                    logging.info(
-                        'Network display active on http://%s:%s',
-                        beamSettings.getNetworkServiceHost(),
-                        beamSettings.getNetworkServicePort(),
-                    )
-            elif reason:
-                logging.info('Network display disabled after apply.')
+            previous = self.networkService.active_listener()
+            requested = self.networkService.configured_listener()
+            result = self.networkService.apply_config(requested, commit=lambda config: None)
+            if result.ok:
+                if result.active is not None:
+                    self.networkService.publish_display_state(self.displayData)
+                logging.info('Network display: %s', result.message)
+            elif reason == 'profile switch':
+                # Never write one profile's address into another (the old port
+                # drift bug): keep the switched-to profile's values as stored.
+                logging.error('Network display could not start for this profile: %s', result.message)
+            else:
+                logging.error('Network display apply failed: %s', result.message)
+                restore = result.active or previous
+                if restore is not None:
+                    beamSettings.setNetworkServiceHost(restore.host)
+                    beamSettings.setNetworkServicePort(restore.port)
+                else:
+                    beamSettings.setNetworkServiceEnabled(False)
+                self.reloadPreferencesPanels()
+                wx.MessageBox(result.message, 'Network display', wx.OK | wx.ICON_WARNING)
             self.updateStatusBar()
         except Exception as e:
             logging.error(e, exc_info=True)

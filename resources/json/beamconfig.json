@@ -11,6 +11,7 @@
   "Updtime": 4000,
   "MoodTransition": "Fade to black",
   "MoodTransitionSpeed": "1500",
+  "SongTransition": "Fade text",
   "Logging": "True",
   "LogPath": "",
   "LogLevel": "Info",
@@ -114,7 +115,8 @@
         "Embrace",
         "Mixxx",
         "Icecast",
-        "JRiver"
+        "JRiver",
+        "Now Playing"
       ],
       "System": "Mac"
     }
@@ -226,7 +228,8 @@
           "Font": "",
           "Alignment": "Center",
           "Size": 10,
-          "TextFlow": "Cut"
+          "TextFlow": "Cut",
+          "MaxLines": 1
         },
         {
           "Style": "Italic",
@@ -239,7 +242,8 @@
           "Font": "",
           "Alignment": "Center",
           "Size": 8,
-          "TextFlow": "Cut"
+          "TextFlow": "Cut",
+          "MaxLines": 1
         },
         {
           "Field": "%Title",
@@ -252,7 +256,8 @@
           "Position": [48, 50],
           "Alignment": "Center",
           "Active": "yes",
-          "TextFlow": "Wrap"
+          "TextFlow": "Wrap",
+          "MaxLines": 2
         },
         {
           "Field": "%Genre %Year",
@@ -265,7 +270,8 @@
           "Position": [64, 50],
           "Alignment": "Center",
           "Active": "yes",
-          "TextFlow": "Cut"
+          "TextFlow": "Cut",
+          "MaxLines": 1
         },
         {
           "Style": "Italic",

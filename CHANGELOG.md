@@ -2,6 +2,153 @@
 
 All notable changes in this fork are documented in this file.
 
+## v1.0.0 - 2026-12-13
+
+### Beam 1.0: a new interface — feedback wanted
+
+Beam now starts with a new interface, built on Qt instead of wxPython. It uses
+the same settings files and profiles, so nothing needs to be migrated, and you
+can switch between the new and the previous interface at any time.
+
+- **One window, always live.** A top bar shows the player, play state and mood,
+  with `Display`, `Blackout` and `Message` on every page. The live preview sits
+  under the page list, with a caption for blackout, messages and a hidden
+  display. Five pages: Player, Moods & Layout, Rules, Profiles, and DMX
+  (macOS/Linux).
+- **No Save button.** Changes apply at once and are saved within a couple of
+  seconds; invalid values are marked on the field and never saved. The network
+  display keeps an explicit `Apply`, which never leaves the port half-changed:
+  if the new port is busy, the old one keeps running and the error is shown.
+- **Player page.** Only the selected player's settings are shown, with one
+  `Test connection` button. Now Playing gets a source dropdown with `Detect`.
+- **Moods & Layout.** Moods, text items and rules reorder by drag and drop.
+  Mood conditions read as sentences ("When Genre is Vals · while playing").
+  Text items are edited inline with a `%Tag` picker that shows the current
+  song's values; click a text on the preview to select it and drag it to move
+  it. One background picker for moods and artist backgrounds.
+- **Rules.** Inline editor, and _Try on current song_ shows the tags before and
+  after your rules.
+- **Profiles.** _Save to profile_ and _Revert to profile_; a `●` in the status
+  bar shows changes since the last save, instead of a prompt.
+- **Display.** GPU-accelerated drawing: fades and cross-fades are smoother and
+  use far less CPU (about 4–8× faster per frame in our measurements). Pick the
+  screen and full screen from the arrow next to `Display`; the display follows
+  screens being unplugged and plugged back. On VMs or old graphics drivers, set
+  `BEAM_QT_RENDERER=widget`.
+- **Bigger screens and projectors.** The gain grows with the resolution. A fade
+  frame at 1080p took 30.5 ms in the previous interface and takes 6.9 ms now;
+  at 4K it went from 123 ms (about 8 frames per second, one CPU core fully
+  busy) to 14.5 ms. Large TVs, 4K projectors and LED walls now get full,
+  smooth fades instead of stuttering, and the laptop stays cooler and quieter
+  while projecting. These numbers are from one Apple-silicon Mac with the GPU
+  turned off; with the GPU on, the CPU does even less. Between fades the
+  display draws nothing.
+- Played history and the network display moved to `View > Sharing & history…`;
+  cover-art and other display tweaks to `View > Display options…`; Tags, the
+  log viewer and the log level to `Help > Troubleshooting`.
+
+**The previous interface is still available in this release only.** Download
+the `beam-wx-…` build, or run `python beam.py --ui=wx` from source. It will be
+removed in the next release, so please report anything the new interface does
+worse: <https://github.com/MrNidnan/beam-project/issues>
+
+Downloads: `beam-win-v1.0.0.exe` and `beam-lin-v1.0.0` are the new interface;
+`beam-wx-win-v1.0.0.exe` and `beam-wx-lin-v1.0.0` the previous one.
+
+### Added
+
+- **Now Playing on macOS.** The Now Playing player now works on macOS too: it
+  follows the app in the Control Center _Now Playing_ widget — Music, Spotify,
+  browser tabs, TIDAL, Deezer, IINA, VLC, Swinsian, Vox, Embrace and most
+  others — with title, artist, album and cover art. Nothing to install: Beam
+  bundles [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter)
+  (BSD-3-Clause), which reads the session through the system Perl since
+  Apple restricted it in macOS 15.4. **Detect** and **Source app** work as on
+  Windows and Linux. `Beam --check-mediaremote` prints a diagnostic report.
+- **macOS download.** Releases now include a Beam app for Macs:
+  `beam-mac-arm64-<version>.zip` for Apple silicon and
+  `beam-mac-intel-<version>.zip` for Intel (not notarized: allow it once in
+  System Settings > Privacy & Security).
+- Safer text margins and adaptive text fitting: centered text now stays inside a
+  safe area (85% of the display width by default) and automatically shrinks
+  (down to 75% of the configured size) before wrapping or ellipsizing, so long
+  titles remain readable on projector displays. Layout items gain optional
+  properties `MaxLines` (Auto/1/2/3), `AdaptiveSize`, `MinSize` and
+  `MaxWidthPercent`; the default layout caps the title at 2 lines and metadata
+  lines at 1. Block-level vertical fitting keeps the whole centered text group
+  (artist / title / year) inside the screen instead of letting a wrapped title
+  push lower fields off-screen. Text always keeps a minimum 5% margin at the
+  top and bottom of the screen: items positioned above the top margin are
+  pushed down to it, and the centered block shrinks until it clears the bottom
+  margin. Applies to both the native display and the browser/network display.
+
+### Changed
+
+- Between songs of the same mood (a tanda) only the text fades now: the old
+  text fades out and the new one in, in about a second, and the background
+  stays as it is. Before, every song change faded the whole display in from
+  black. A new **Between songs** setting on the Moods & Layout page offers
+  _Fade text_ (default), _Same as moods_ or _No transition_. It is stored as
+  the new `SongTransition` key; older files and the previous interface keep
+  working.
+- Edits in Beam (moods, text items, rules, profiles) now show on the display at
+  once instead of restarting a fade each time.
+- (Previous interface) Settings > Layout redesign: "Moods" and "Artist Backgrounds" now live in a
+  tab pane on the left, and selecting an item opens its editor embedded in the
+  right column (the separate edit windows and the Edit buttons are gone).
+  Changing the selection, switching tabs or pressing Save saves the open
+  editor; Add creates the item immediately and opens it for editing. The mood
+  editor scrolls when its content is taller than the window.
+- (Previous interface) The layout item editor (Add/Edit layout item) is now a modal dialog: only
+  one can be open at a time and it must be saved or cancelled first. This
+  prevents two simultaneous layout item editors from corrupting each other's
+  edits; the live preview on the display window keeps updating while it is
+  open.
+
+### Fixed
+
+- Windows: the full-screen display could get stuck on the cortina or the
+  previous song while the preview kept changing, until the display was hidden
+  and shown again (seen on Intel graphics with a projector over USB-C). The
+  full-screen display now keeps a 1-pixel border, Qt's documented workaround,
+  so Windows keeps showing every new frame. macOS and Linux are unchanged.
+- Fades now last the time set on the transition slider even when frames
+  arrive late (a busy laptop, or a projector with a different refresh rate
+  than the laptop screen). They used to advance a fixed step per frame, so
+  slow frames could stretch a fade to black to two or three times its length.
+  A fade to black still takes half the set time to reach black and the full
+  time to come back.
+- The Beam icon now shows in the macOS Dock (also when running from source)
+  and in Linux taskbars and docks, including GNOME and KDE on Wayland, which
+  need a desktop entry: Beam keeps a hidden one in
+  `~/.local/share/applications/beam.desktop` (it does not appear in the
+  application menu). The display window gets the icon too.
+- Layout font colors are now parsed with `ast.literal_eval` instead of
+  `eval`, so a malformed or malicious `FontColor` value in a profile JSON can
+  no longer execute code; invalid values fall back to white.
+- Hard-splitting very long unbreakable words (e.g. long URLs in a title) now
+  uses a binary search per line instead of growing the prefix one character at
+  a time, on both the native and browser display.
+- The browser display's minimum text size floor (10px) no longer overrides
+  per-item shrink limits, and text is measured at the exact size that renders;
+  both displays now shrink identically.
+- Browser/network display no longer shows the "Waiting for Beam" placeholder
+  when an active layout renders no text (e.g. a cortina at the end of the
+  playlist with no next tanda); it now shows just the background, matching the
+  native display. The placeholder only appears when no layout is configured.
+- Edit Mood dialog: the "On-screen Text Layout" list now grows with its rows
+  (up to a cap) when layout items are added, instead of keeping its initial
+  height and forcing a scrollbar; the dialog re-fits and stays within the
+  visible screen area.
+- Add/Edit layout item dialog no longer opens partially off-screen (hiding the
+  Save button) when the parent window sits near the screen edge; it is clamped
+  to the visible display area.
+- Left/Right-aligned layout items now compute their available text width
+  correctly; long corner text (previous song, next tanda, clock) shrinks and
+  truncates instead of running off the edge of the screen.
+- Linux: the artist background editor scrolls instead of squeezing its content, so the
+  background picker is no longer cut off.
+
 ## v0.9.5 - 2026-12-11
 
 ### Added

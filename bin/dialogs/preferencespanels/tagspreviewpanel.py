@@ -28,7 +28,7 @@
 import wx
 import logging
 import numpy
-from bin.beamutils import normalizeMacControlHeight
+from bin.ui.wx.windowutils import normalizeMacControlHeight
 
 ########################################################
 #                   TagsPreview                        #

@@ -1,0 +1,448 @@
+{
+  "blackout_with_message_1080p": {
+    "background": [],
+    "blackout": true,
+    "cover_art": [],
+    "fade": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "fallback_background_path": null,
+    "height": 1080,
+    "message": {
+      "color": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "corner_radius": 25,
+      "font": {
+        "face": "Liberation Sans",
+        "size_px": 86,
+        "style": "Normal",
+        "weight": "Bold"
+      },
+      "lines": [
+        {
+          "text": "Break: 10 minutes",
+          "x": 521,
+          "y": 422
+        },
+        {
+          "text": "Thank you!",
+          "x": 702,
+          "y": 540
+        }
+      ],
+      "panel": [
+        478,
+        379,
+        963,
+        322
+      ],
+      "panel_color": [
+        0,
+        0,
+        0,
+        140
+      ]
+    },
+    "readability_dim": 0.0,
+    "texts": [],
+    "width": 1920
+  },
+  "default_mood_1080p": {
+    "background": [
+      {
+        "cache_key": "",
+        "clear_first": false,
+        "color": null,
+        "kind": "image",
+        "name": "base",
+        "opacity": 1.0,
+        "path": "<root>/resources/backgrounds/bg1920x1080px.jpg",
+        "readability": 0
+      }
+    ],
+    "blackout": false,
+    "cover_art": [],
+    "fade": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "fallback_background_path": null,
+    "height": 1080,
+    "message": null,
+    "readability_dim": 0.0,
+    "texts": [
+      {
+        "color": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "font": {
+          "face": "Georgia",
+          "size_px": 54,
+          "style": "Italic",
+          "weight": "Normal"
+        },
+        "index": 0,
+        "lines": [
+          {
+            "text": "♪ Previous song: Poema",
+            "x": 38,
+            "y": 75
+          }
+        ]
+      },
+      {
+        "color": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "font": {
+          "face": "",
+          "size_px": 108,
+          "style": "Italic",
+          "weight": "Normal"
+        },
+        "index": 1,
+        "lines": [
+          {
+            "text": "Carlos Di Sarli",
+            "x": 514,
+            "y": 216
+          }
+        ]
+      },
+      {
+        "color": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "font": {
+          "face": "",
+          "size_px": 86,
+          "style": "Italic",
+          "weight": "Normal"
+        },
+        "index": 2,
+        "lines": [
+          {
+            "text": "c. Roberto Rufino",
+            "x": 558,
+            "y": 378
+          }
+        ]
+      },
+      {
+        "color": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "font": {
+          "face": "",
+          "size_px": 108,
+          "style": "Normal",
+          "weight": "Bold"
+        },
+        "index": 3,
+        "lines": [
+          {
+            "text": "Bahía Blanca",
+            "x": 571,
+            "y": 518
+          }
+        ]
+      },
+      {
+        "color": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "font": {
+          "face": "",
+          "size_px": 86,
+          "style": "Italic",
+          "weight": "Normal"
+        },
+        "index": 4,
+        "lines": [
+          {
+            "text": "Tango 1957",
+            "x": 723,
+            "y": 691
+          }
+        ]
+      },
+      {
+        "color": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "font": {
+          "face": "",
+          "size_px": 54,
+          "style": "Italic",
+          "weight": "Normal"
+        },
+        "index": 5,
+        "lines": [
+          {
+            "text": "Next Tanda (+3): Vals  - Francisco Canaro ♪",
+            "x": 605,
+            "y": 885
+          }
+        ]
+      },
+      {
+        "color": [
+          255,
+          255,
+          255,
+          255
+        ],
+        "font": {
+          "face": "Georgia",
+          "size_px": 43,
+          "style": "Italic",
+          "weight": "Light"
+        },
+        "index": 6,
+        "lines": [
+          {
+            "text": "21:30",
+            "x": 1764,
+            "y": 972
+          }
+        ]
+      }
+    ],
+    "width": 1920
+  },
+  "long_title_cover_art_blend_fade_720p": {
+    "background": [
+      {
+        "cache_key": "",
+        "clear_first": false,
+        "color": null,
+        "kind": "image",
+        "name": "base",
+        "opacity": 1.0,
+        "path": "<root>/resources/backgrounds/bg1920x1080px.jpg",
+        "readability": 50
+      },
+      {
+        "cache_key": "",
+        "clear_first": false,
+        "color": [
+          51,
+          102,
+          153,
+          102
+        ],
+        "kind": "color",
+        "name": "overlay",
+        "opacity": 1.0,
+        "path": "",
+        "readability": 0
+      }
+    ],
+    "blackout": false,
+    "cover_art": [
+      {
+        "box_size": 216,
+        "height": 144,
+        "index": 7,
+        "opacity": 0.6,
+        "width": 216,
+        "x": 1000,
+        "y": 72
+      }
+    ],
+    "fade": [
+      1.0,
+      1.0,
+      1.0,
+      0.5
+    ],
+    "fallback_background_path": null,
+    "height": 720,
+    "message": null,
+    "readability_dim": 0.25,
+    "texts": [
+      {
+        "color": [
+          255,
+          255,
+          255,
+          153
+        ],
+        "font": {
+          "face": "Georgia",
+          "size_px": 36,
+          "style": "Italic",
+          "weight": "Normal"
+        },
+        "index": 0,
+        "lines": [
+          {
+            "text": "♪ Previous song: Poema",
+            "x": 25,
+            "y": 50
+          }
+        ]
+      },
+      {
+        "color": [
+          255,
+          255,
+          255,
+          153
+        ],
+        "font": {
+          "face": "",
+          "size_px": 57,
+          "style": "Italic",
+          "weight": "Normal"
+        },
+        "index": 1,
+        "lines": [
+          {
+            "text": "Orquesta Tipica Carlos Di Sarli...",
+            "x": 107,
+            "y": 144
+          }
+        ]
+      },
+      {
+        "color": [
+          255,
+          255,
+          255,
+          153
+        ],
+        "font": {
+          "face": "",
+          "size_px": 43,
+          "style": "Italic",
+          "weight": "Normal"
+        },
+        "index": 2,
+        "lines": [
+          {
+            "text": "c. Roberto Rufino",
+            "x": 439,
+            "y": 252
+          }
+        ]
+      },
+      {
+        "color": [
+          255,
+          255,
+          255,
+          153
+        ],
+        "font": {
+          "face": "",
+          "size_px": 57,
+          "style": "Normal",
+          "weight": "Bold"
+        },
+        "index": 3,
+        "lines": [
+          {
+            "text": "Una cancion con un titulo ex...",
+            "x": 110,
+            "y": 345
+          }
+        ]
+      },
+      {
+        "color": [
+          255,
+          255,
+          255,
+          153
+        ],
+        "font": {
+          "face": "",
+          "size_px": 43,
+          "style": "Italic",
+          "weight": "Normal"
+        },
+        "index": 4,
+        "lines": [
+          {
+            "text": "Tango 1957",
+            "x": 522,
+            "y": 460
+          }
+        ]
+      },
+      {
+        "color": [
+          255,
+          255,
+          255,
+          153
+        ],
+        "font": {
+          "face": "",
+          "size_px": 36,
+          "style": "Italic",
+          "weight": "Normal"
+        },
+        "index": 5,
+        "lines": [
+          {
+            "text": "Next Tanda (+3): Vals  - Francisco Canaro ♪",
+            "x": 404,
+            "y": 590
+          }
+        ]
+      },
+      {
+        "color": [
+          255,
+          255,
+          255,
+          153
+        ],
+        "font": {
+          "face": "Georgia",
+          "size_px": 28,
+          "style": "Italic",
+          "weight": "Light"
+        },
+        "index": 6,
+        "lines": [
+          {
+            "text": "21:30",
+            "x": 1178,
+            "y": 648
+          }
+        ]
+      }
+    ],
+    "width": 1280
+  }
+}

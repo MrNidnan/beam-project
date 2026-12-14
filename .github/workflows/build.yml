@@ -39,6 +39,14 @@ jobs:
         run: |
           .\.venv\Scripts\python.exe -m py_compile beam.py
 
+      - name: Sync docs version data from canonical strings
+        shell: pwsh
+        run: |
+          $source = Get-Content resources/json/strings.json -Raw | ConvertFrom-Json
+          $docsVersion = @{ version = $source.version } | ConvertTo-Json -Compress
+
+          Set-Content docs/_data/strings.json -Value $docsVersion -NoNewline -Encoding utf8
+
       - name: Run Windows smoke suite
         uses: ./.github/actions/run-python-smoke-suite
         with:
@@ -77,3 +85,32 @@ jobs:
         with:
           platform: linux
           python-command: python3
+
+  build-qt:
+    # Qt UI artifacts (the default UI since v1.0.0), built and smoke-launched
+    # on every platform. Published only by the release workflow.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: win
+          - os: ubuntu-22.04
+            label: lin
+          - os: macos-15
+            label: mac-arm64
+          - os: macos-15-intel
+            label: mac-intel
+    runs-on: ${{ matrix.os }}
+
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Build and smoke-test Qt artifact
+        uses: ./.github/actions/build-qt
+        with:
+          artifact-name: beam-qt-${{ matrix.label }}

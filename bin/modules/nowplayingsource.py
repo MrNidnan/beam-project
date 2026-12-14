@@ -17,8 +17,9 @@
 #    or download it from http://www.gnu.org/licenses/gpl.txt
 #
 # Platform facade for the OS-level "Now Playing" source. Picks the right backend
-# the same way the per-app modules split win/lin: Windows -> SMTC (smtcmodule),
-# Linux -> MPRIS (mprismodule). Both backends expose the identical public API
+# the same way the per-app modules split win/lin/mac: Windows -> SMTC (smtcmodule),
+# Linux -> MPRIS (mprismodule), macOS -> MediaRemote via the bundled
+# mediaremote-adapter (mediaremotemodule). All backends expose the identical public API
 # (aumid_friendly_name / list_sessions / run_with_details / run), so the UI and
 # nowplayingdata talk only to this facade and never import an OS module directly.
 
@@ -29,6 +30,8 @@ if platform.system() == 'Windows':
     from bin.modules.win import smtcmodule as _backend
 elif platform.system() == 'Linux':
     from bin.modules.lin import mprismodule as _backend
+elif platform.system() == 'Darwin':
+    from bin.modules.mac import mediaremotemodule as _backend
 
 
 def is_available():

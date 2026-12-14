@@ -30,24 +30,11 @@ import os
 import time
 from copy import deepcopy
 
-import wx
-import wx.lib.delayedresult
-
 from bin.backgroundassets import resolve_background_reference
 from bin.beamsettings import beamSettings
 from bin.beamutils import formatMemoryUsageMb, getProcessMemoryUsageBytes
 from bin.nowplayingdata import NowPlayingData
 from random import randint
-
-from bin.dialogs.preferencespanels.basicsettingspanel import BasicSettingsPanel
-from bin.dialogs.preferencespanels.defaultlayoutpanel import DefaultLayoutPanel
-from bin.dialogs.preferencespanels.moodspanel import MoodsPanel
-from bin.dialogs.preferencespanels.rulespanel import RulesPanel
-from bin.dialogs.preferencespanels.tagspreviewpanel import TagsPreviewPanel
-
-from bin.dialogs.helpdialog import HelpDialog
-from bin.dialogs import aboutdialog
-# from bin.dialogs.displayframe import DisplayPanel
 
 
 ###################################################################
@@ -62,15 +49,34 @@ class DisplayData():
     # reaches full opacity once the background fade is this far along, so the
     # text settles well before the slower background does.
     TEXT_FADE_PORTION = 0.75
+    # 'Fade text' between songs of the same mood: the old text fades out, then
+    # the new text fades in. The background is left alone.
+    TEXT_FADE_OUT_MS = 350
+    TEXT_FADE_IN_MS = 700
 
     def _log_background_debug(self, message, *args):
         if logging.getLogger().isEnabledFor(logging.DEBUG):
             logging.debug(message, *args)
 
-    def __init__(self, mainFrame):
+    def __init__(self, mainFrame, scheduler):
 
         # !!! callback to be removed
         self.mainFrame = mainFrame
+
+        # Timers and worker threads come from a toolkit-neutral scheduler
+        # (bin/core/scheduler.py) so this module never imports a GUI toolkit.
+        self.scheduler = scheduler
+        self.transitionTimer = scheduler.create_timer(self.transition)
+        self.currentTransition = ''
+        # Song-change text fade: the new rows/settings/cover art, held back
+        # while the old text fades out (None when no text fade is pending).
+        self._textFadeNext = None
+        self._textFadePhase = None
+        self._textFadeFrom = 1.0
+        # True while a settings edit or profile switch is applied: the display
+        # updates at once instead of starting a song transition.
+        self._applyingSettingsEdit = False
+        self.rotateBackgroundTimer = scheduler.create_timer(self.rotateBackground)
 
         # Data from player
         self.nowPlayingData = NowPlayingData()
@@ -91,9 +97,9 @@ class DisplayData():
         self.previousMoodName = ""
         self.currentMoodName = ""
 
-        # self.backgroundImage = wx.EmptyBitmap(800,600)
-        self._legacyBackgroundBitmap = wx.Bitmap(800,600)
-        # self.SetBackgroundColour(wx.BLACK)
+        # Path of the legacy fallback background image (resolved by
+        # _load_background). The UI decodes it; None draws a blank background.
+        self._legacyBackgroundImagePath = None
         # Legacy compatibility data is exposed through derived accessors only.
         self.backgroundLayers = {
             'base': {},
@@ -103,7 +109,6 @@ class DisplayData():
             'base': {},
             'overlay': {},
         }
-        self.BackgroundImageWidth, self.BackgroundImageHeight = self._legacyBackgroundBitmap.GetSize()
         # "no", "linear", "random"
         # ??? wird wo gesetzt und gespeichert
         self.RotateBackground = 'no'
@@ -180,13 +185,8 @@ class DisplayData():
     def hasLegacyBackgroundPath(self):
         return bool(self.getLegacyBackgroundPath())
 
-    def getLegacyBackgroundBitmap(self):
-        legacy_background_bitmap = getattr(self, '_legacyBackgroundBitmap', None)
-        return legacy_background_bitmap
-
-    def _set_legacy_background_bitmap(self, bitmap):
-        self._legacyBackgroundBitmap = bitmap
-        self.BackgroundImageWidth, self.BackgroundImageHeight = bitmap.GetSize()
+    def getLegacyBackgroundImagePath(self):
+        return getattr(self, '_legacyBackgroundImagePath', None)
 
     def _get_effective_transition_layer_state(self):
         active_layer_name = self._get_active_background_layer_name()
@@ -288,45 +288,16 @@ class DisplayData():
             return
 
         previous_path = self.modifiedBitmap if isinstance(getattr(self, 'modifiedBitmap', None), str) else DisplayData.getLegacyBackgroundPath(self)
-        previous_size = None
-        previous_background_bitmap = DisplayData.getLegacyBackgroundBitmap(self)
-        if previous_background_bitmap is not None:
-            try:
-                previous_size = previous_background_bitmap.GetSize()
-            except Exception:
-                previous_size = None
 
-        DisplayData._log_background_debug(
-            self,
-            "DisplayData background load start: source=%s resolved=%s previous=%s previousSize=%s memory=%s",
-            background_source,
-            resolved_path,
-            previous_path,
-            previous_size,
-            formatMemoryUsageMb(getProcessMemoryUsageBytes()),
-        )
-
-        log_silencer = wx.LogNull()
-        try:
-            previous_background_image = previous_background_bitmap
-            DisplayData._set_legacy_background_bitmap(self, wx.Bitmap(resolved_path))
-        finally:
-            del log_silencer
-        if previous_background_image is not None:
-            DisplayData._log_background_debug(
-                self,
-                "DisplayData background bitmap reference released: previous=%s memory=%s",
-                previous_path,
-                formatMemoryUsageMb(getProcessMemoryUsageBytes()),
-            )
-            del previous_background_image
+        # Only the path is kept here; the UI decodes the image when it draws it.
+        self._legacyBackgroundImagePath = resolved_path
         self.modifiedBitmap = resolved_path
         DisplayData._log_background_debug(
             self,
-            "DisplayData background load complete: current=%s size=%sx%s memory=%s",
+            "DisplayData background load complete: source=%s current=%s previous=%s memory=%s",
+            background_source,
             resolved_path,
-            self.BackgroundImageWidth,
-            self.BackgroundImageHeight,
+            previous_path,
             formatMemoryUsageMb(getProcessMemoryUsageBytes()),
         )
 
@@ -460,10 +431,10 @@ class DisplayData():
     def _update_background_rotation_timer(self):
         next_delay_ms = self._get_next_rotation_delay_ms()
         if next_delay_ms is None:
-            self.mainFrame.RotateBackgroundTimer.Stop()
+            self.rotateBackgroundTimer.stop()
             return
 
-        self.mainFrame.RotateBackgroundTimer.Start(next_delay_ms, oneShot=True)
+        self.rotateBackgroundTimer.start(next_delay_ms, one_shot=True)
 
     def _advance_background_layer(self, layer_name):
         layer_state = self._backgroundLayerState.get(layer_name, {})
@@ -510,7 +481,7 @@ class DisplayData():
 
     # Copy display data from nowplayingdata
     # gets continously called by a timer in MainFrame.__init__()
-    def updateData(self, event=wx.EVT_TIMER):
+    def updateData(self):
         try:
             # copy playing data to current
             # ??? and below again
@@ -518,9 +489,10 @@ class DisplayData():
             # In expired state, _apply_expired_display_state() owns these fields; copying
             # nowPlayingData here would overwrite them with stale data from the previously
             # active (expired) timed mood.
-            if not self.nowPlayingData.isDisplayTimeExpired():
+            # ... nor while a song-change text fade still shows the old text.
+            if not self.nowPlayingData.isDisplayTimeExpired() and self._textFadeNext is None:
                 self.currentDisplayRows = self.nowPlayingData.DisplayRows
-                self.currentCoverArtImage = self.nowPlayingData.currentCoverArtImage
+                self.currentCoverArt = self.nowPlayingData.currentCoverArt
             self.currentPlaybackStatus = self.nowPlayingData.StatusMessage
             self.previousPlaybackStatus = self.nowPlayingData.PreviousPlaybackStatus
 
@@ -528,7 +500,7 @@ class DisplayData():
                 self.currentlyUpdating = True
                 # asynchronous transmission of data from a worker thread to the main thread
                 # calls readDataThread() in separate thread and then getDataFinished()
-                wx.lib.delayedresult.startWorker(self.getDataFinished, self.readDataThread)
+                self.scheduler.run_in_worker(self.readDataThread, self.getDataFinished)
             # ??? Why resets updateDate it's own timer
             # It will create a new one, indeed
             # self.updateDataTimer()  # Reset the timer
@@ -552,7 +524,7 @@ class DisplayData():
     # and in case process that
     # in the MainThread
     #
-    def getDataFinished(self, result):
+    def getDataFinished(self):
         try:
             self.currentlyUpdating = False
             # playlistChabnged set by NowPlayingData.readData()
@@ -593,6 +565,7 @@ class DisplayData():
         return merged_background_layers
 
     def _apply_expired_display_state(self):
+        self._cancel_text_fade()
         moods = beamSettings.getMoods()
         if not moods:
             self.currentMoodName = ''
@@ -609,7 +582,7 @@ class DisplayData():
         self.currentMoodName = expired_display_state['currentMoodName']
         self.currentDisplaySettings = expired_display_state['displaySettings']
         self.currentDisplayRows = expired_display_state['displayRows']
-        self.currentCoverArtImage = expired_display_state['coverArtImage']
+        self.currentCoverArt = expired_display_state['coverArt']
         self.backgroundLayers = self._apply_keep_existing_background(expired_display_state['backgroundLayers'])
         self._refresh_background_layer_state()
 
@@ -629,7 +602,7 @@ class DisplayData():
     #
     def processData(self):
         try:
-            wx.lib.delayedresult.startWorker(self.__updateMood, self.processDataThread)
+            self.scheduler.run_in_worker(self.processDataThread, self.__updateMood)
         except Exception as e:
             logging.error(e, exc_info=True)
             pass
@@ -643,8 +616,12 @@ class DisplayData():
             pass
 
     def _apply_processed_mood_state(self):
+        # What the display shows now (the old text, if a text fade still
+        # holds it back), for the song-change text fade.
+        previous_text = (self.currentDisplayRows, self.currentDisplaySettings, getattr(self, 'currentCoverArt', None))
+        self._textFadeNext = None
         self.currentDisplayRows = self.nowPlayingData.DisplayRows
-        self.currentCoverArtImage = self.nowPlayingData.currentCoverArtImage
+        self.currentCoverArt = self.nowPlayingData.currentCoverArt
         self.currentPlaybackStatus = self.nowPlayingData.StatusMessage
 
         self.previousMoodName = deepcopy(self.currentMoodName)
@@ -654,12 +631,15 @@ class DisplayData():
         new_background_layers = self._apply_keep_existing_background(deepcopy(self.nowPlayingData.BackgroundLayers))
 
         is_mood_change = self.previousMoodName != self.currentMoodName
+        song_follows_moods = (not is_mood_change and not self._applyingSettingsEdit
+                              and beamSettings.getSongTransition() == beamSettings.SONG_TRANSITION_SAME_AS_MOODS)
         # Fade to black should read brown -> black -> green, darkening the OLD
         # background before revealing the new one. Hold the new background back
         # and swap it in at the black point (_apply_pending_background_layers);
         # otherwise the background pops to the new mood instantly and only then
         # fades out/in.
-        defer_background = is_mood_change and beamSettings.getMoodTransition() == 'Fade to black'
+        defer_background = ((is_mood_change or song_follows_moods)
+                            and beamSettings.getMoodTransition() == 'Fade to black')
 
         if defer_background:
             # Resolve the new background now and stash it. The native display
@@ -678,8 +658,18 @@ class DisplayData():
 
         if is_mood_change:
             self.startTransition('MoodChange')
+        elif self._applyingSettingsEdit:
+            self._show_settings_edit()
         else:
-            self.startTransition('SongChange')
+            self.startTransition('SongChange', previous_text)
+
+    def _show_settings_edit(self):
+        # An edit (or a profile switch) that keeps the mood: show it at once.
+        # A running mood fade carries on; a text fade would show stale text.
+        self._cancel_text_fade()
+        if not self.transitionTimer.is_running():
+            self.textsAreVisible = True
+            self.mainFrame.refreshDisplay()
 
     def _apply_current_display_state(self):
         if self._restart_display_timer_on_next_apply:
@@ -706,6 +696,7 @@ class DisplayData():
     #toggling an unused mood: no timer restart
     #toggling a mood that actually becomes the applied mood: restart only that timed mood
     def refreshProcessedStateImmediately(self):
+        self._applyingSettingsEdit = True
         try:
             previous_mood_name = self.nowPlayingData.CurrentMoodName
             self.nowPlayingData.processData(beamSettings)
@@ -723,12 +714,14 @@ class DisplayData():
         except Exception as e:
             logging.error(e, exc_info=True)
             pass
+        finally:
+            self._applyingSettingsEdit = False
 
     # Running in MainThread
     # After processing data
     # update the mood
     # and refresh the display
-    def __updateMood(self, result):
+    def __updateMood(self):
         try:
             self._apply_current_display_state()
             self.mainFrame.refreshDisplay()
@@ -748,13 +741,14 @@ class DisplayData():
     #
     # TransitionType:
     #    MoodChange -> Change the mood and song (mood transition type)
-    #    SongChange -> change text (direct fade or no transition
-    def startTransition(self, TransitionType):
+    #    SongChange -> same mood, new song: per the 'Between songs' setting
+    #                  (fade the text only, same as moods, or no transition)
+    def startTransition(self, TransitionType, previousText=None):
 
         if TransitionType == 'MoodChange':
             # LOAD NEW SETTINGS FOR NEW MOOD
             # Stop RotateBackground timer if it is running
-            self.mainFrame.RotateBackgroundTimer.Stop()
+            self.rotateBackgroundTimer.stop()
             # Select Mood transition and start changing
             if beamSettings.getMoodTransition() == 'Fade directly':
                 self.currentTransition = 'FadeDirect'
@@ -775,13 +769,18 @@ class DisplayData():
             return
 
         if TransitionType == 'SongChange':
-            if beamSettings.getMoodTransition() == 'No transition':
+            song_transition = beamSettings.getSongTransition()
+            if song_transition == beamSettings.SONG_TRANSITION_SAME_AS_MOODS:
+                self.startTransition('MoodChange')
+                return
+            if self.transitionTimer.is_running() and self.currentTransition in ('FadeDirect', 'FadeToBlack'):
+                # A mood fade is under way: the new text shows as it ends.
+                return
+            if song_transition == beamSettings.SONG_TRANSITION_NONE:
                 self.currentTransition = ''
                 self.initiateTransition()
             else:
-                self.currentTransition = 'FadeDirect'
-                self.initiateTransition()
-
+                self._start_text_fade(previousText)
             return
 
     ########################################################
@@ -791,16 +790,25 @@ class DisplayData():
 
         # Cancel any in-flight fade so two transitions cannot drive the timer
         # at once and leave channel/alpha state half-applied.
-        self.mainFrame.TransitionTimer.Stop()
+        self.transitionTimer.stop()
+        self._textFadeNext = None
+        self._textFadePhase = None
 
         # MoodTransitionSpeed is the total fade duration in ms (slider 500..5000).
         # Run the timer at a fixed frame rate and derive the per-frame step from
         # the duration, instead of tying the timer interval to the speed (which
         # made the slow end fire at ~200 Hz and thrash the UI thread).
-        TRANSITION_FRAME_MS = 33  # ~30 fps
+        # The UI's scheduler sets the frame rate (wx ~30 fps, Qt ~60 fps).
+        TRANSITION_FRAME_MS = max(1, int(getattr(self.scheduler, 'animation_frame_ms', 33)))
         duration_ms = max(1, int(beamSettings.getMoodTransitionSpeed()))
         self.transitionSpeed = TRANSITION_FRAME_MS
         self.delta = float(TRANSITION_FRAME_MS) / float(duration_ms)
+        # Each phase runs on the clock, not on the number of ticks: a late
+        # frame (vsync wait, busy machine) must not stretch the fade. The
+        # darken phase of a fade to black takes half the time, as before.
+        self._phaseStartMs = self.scheduler.monotonic_ms()
+        darken = self.currentTransition == 'FadeToBlack' and self.FadeDirection == 'Out'
+        self._phaseDurationMs = duration_ms / 2.0 if darken else float(duration_ms)
 
         # FADE DIRECTLY
         if self.currentTransition == 'FadeDirect':
@@ -828,7 +836,7 @@ class DisplayData():
             self.textAlpha = float(0.0)
 
             # start the timer for the transition
-            self.mainFrame.TransitionTimer.Start(self.transitionSpeed)
+            self.transitionTimer.start(self.transitionSpeed)
             return
 
         # FADE TO BLACK
@@ -844,7 +852,7 @@ class DisplayData():
                 self.blue = float(1.0)
                 self.alpha = float(1.0)
                 # Fade out
-                self.mainFrame.TransitionTimer.Start(self.transitionSpeed)
+                self.transitionTimer.start(self.transitionSpeed)
 
             else:
                 # We are at full black: reveal the new mood's background that was
@@ -865,7 +873,7 @@ class DisplayData():
                 self.blue = float(0.0)
                 self.alpha = float(1.0)
 
-                self.mainFrame.TransitionTimer.Start(self.transitionSpeed)
+                self.transitionTimer.start(self.transitionSpeed)
                 return
 
         else:
@@ -904,10 +912,21 @@ class DisplayData():
         eased = 1.0 - (1.0 - scaled) * (1.0 - scaled)
         return max(0.0, min(1.0, eased))
 
+    def _phase_progress(self):
+        """0..1: how far the current fade phase is, by elapsed time."""
+        duration = max(1.0, float(getattr(self, '_phaseDurationMs', 1.0)))
+        start = getattr(self, '_phaseStartMs', None)
+        if start is None:
+            return 1.0
+        return max(0.0, min(1.0, (self.scheduler.monotonic_ms() - start) / duration))
+
     ########################################################
     # TIMER - USED for Fade directly and Fade to black
     ########################################################
-    def transition(self, event):
+    def transition(self):
+        if self.currentTransition == 'FadeText':
+            self.FadeTextStep()
+            return
         if self.currentTransition == 'FadeDirect':
             self.FadeImage()
             return
@@ -919,13 +938,84 @@ class DisplayData():
             return
 
     ########################################################
+    # Fade text (song change, same mood): background untouched
+    ########################################################
+    def _start_text_fade(self, previousText):
+        old_rows, old_settings, old_cover = previousText or ([], [], None)
+        new_text = (self.currentDisplayRows, self.currentDisplaySettings, getattr(self, 'currentCoverArt', None))
+
+        self.transitionTimer.stop()
+        self._textFadeNext = None
+        # The background stays exactly as it is: full opacity, not darkened.
+        # (A background held back by an interrupted fade to black shows now.)
+        self._apply_pending_background_layers()
+        self.red = self.green = self.blue = self.alpha = float(1.0)
+        self.textsAreVisible = True
+
+        same_text = (list(old_rows or []) == list(new_text[0] or [])
+                     and (old_cover is None) == (new_text[2] is None))
+        if same_text:
+            self.currentTransition = ''
+            self.textAlpha = float(1.0)
+            self.mainFrame.refreshDisplay()
+            return
+
+        self.currentTransition = 'FadeText'
+        has_old_text = self.textAlpha > 0 and any(str(row).strip() for row in (old_rows or []))
+        if has_old_text:
+            # Show the old text while it fades out; swap at the end of the phase.
+            self._textFadeNext = new_text
+            self.currentDisplayRows, self.currentDisplaySettings, self.currentCoverArt = old_rows, old_settings, old_cover
+            self._begin_text_fade_phase('Out', self.TEXT_FADE_OUT_MS)
+        else:
+            self.textAlpha = float(0.0)
+            self._begin_text_fade_phase('In', self.TEXT_FADE_IN_MS)
+        self.transitionTimer.start(max(1, int(getattr(self.scheduler, 'animation_frame_ms', 33))))
+        self.mainFrame.refreshDisplay()
+
+    def _begin_text_fade_phase(self, phase, duration_ms):
+        self._textFadePhase = phase
+        self._textFadeFrom = float(self.textAlpha)
+        self._phaseStartMs = self.scheduler.monotonic_ms()
+        self._phaseDurationMs = float(duration_ms)
+
+    def FadeTextStep(self):
+        progress = self._phase_progress()
+        if self._textFadePhase == 'Out':
+            self.textAlpha = self._textFadeFrom * (1.0 - progress)
+            if progress >= 1:
+                if self._textFadeNext is not None:
+                    self.currentDisplayRows, self.currentDisplaySettings, self.currentCoverArt = self._textFadeNext
+                    self._textFadeNext = None
+                self.textAlpha = float(0.0)
+                self._begin_text_fade_phase('In', self.TEXT_FADE_IN_MS)
+        else:
+            self.textAlpha = self._text_alpha_for_progress(progress)
+            if progress >= 1:
+                self.textAlpha = float(1.0)
+                self._textFadePhase = None
+                self.currentTransition = ''
+                self.transitionTimer.stop()
+        self.mainFrame.refreshDisplay()
+
+    def _cancel_text_fade(self):
+        """Stop a song-change text fade (its held-back text is dropped: the
+        caller sets the current text)."""
+        self._textFadeNext = None
+        self._textFadePhase = None
+        if self.currentTransition == 'FadeText':
+            self.transitionTimer.stop()
+            self.currentTransition = ''
+            self.textAlpha = float(1.0)
+
+    ########################################################
     # Fade directly
     ########################################################
     def FadeImage(self):
-        self.alpha += self.delta
+        self.alpha = self._phase_progress()
         if self.alpha >= 1:
             self.alpha = 1.0
-            self.mainFrame.TransitionTimer.Stop()
+            self.transitionTimer.stop()
             self.RotateBackgroundTrigger = False
         # Text opacity tracks the background fade-in, but ramps faster so it
         # becomes legible quickly instead of feeling sluggish.
@@ -937,11 +1027,10 @@ class DisplayData():
     ########################################################
     def FadeToBlackImage(self):
 
-        self.red -= 2 * self.delta
-        self.green -= 2 * self.delta
-        self.blue -= 2 * self.delta
+        progress = self._phase_progress()
+        self.red = self.green = self.blue = 1.0 - progress
 
-        if self.red >= 0 and self.red <= 1:
+        if progress < 1:
             self.triggerResizeBackground = True
             # Keep the new text hidden until the In phase fades it in.
             self.textAlpha = float(0.0)
@@ -952,7 +1041,7 @@ class DisplayData():
             self.blue = float(0.0)
             self.textAlpha = float(0.0)
             self.direction = 'in'  # Change fading direction
-            self.mainFrame.TransitionTimer.Stop()
+            self.transitionTimer.stop()
             self.mainFrame.refreshDisplay()
 
             self.FadeDirection = 'In'
@@ -960,11 +1049,10 @@ class DisplayData():
             self.initiateTransition()
 
     def FadeBackImage(self):
-        self.red += self.delta
-        self.green += self.delta
-        self.blue += self.delta
+        progress = self._phase_progress()
+        self.red = self.green = self.blue = progress
 
-        if self.red >= 0 and self.red <= 1:
+        if progress < 1:
             self.triggerResizeBackground = True
             # Fade the text back in with the brightening background, but ramp it
             # faster so it becomes legible quickly instead of feeling sluggish.
@@ -976,12 +1064,12 @@ class DisplayData():
             self.blue = float(1.0)
             self.textAlpha = float(1.0)
             self.FadeDirection = 'Out'
-            self.mainFrame.TransitionTimer.Stop()
+            self.transitionTimer.stop()
             self.mainFrame.refreshDisplay()
 
     #
     # Gets triggered by a timer event in MainFrame
-    def rotateBackground(self, event=wx.EVT_TIMER):
+    def rotateBackground(self):
         rotated_any_layer = False
         now = time.time()
         for layer_name in ('base', 'overlay'):

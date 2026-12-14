@@ -1,39 +1,25 @@
 # Download Beam
 
-The easiest way to get Beam is from the GitHub releases page:
+## All Releases
 
-**<https://github.com/MrNidnan/beam-project/releases>**
+- [Browse all GitHub releases](https://github.com/MrNidnan/beam-project/releases)
 
-Open the latest release and download the file that matches your system. Look at
-the release date to make sure you are getting a recent build.
+Each release has these downloads:
 
-> **Note about platforms:** Which ready-to-run files exist depends on what each
-> release actually provides. If there is no packaged build for your system in the
-> latest release, you can always [run Beam from source](#run-from-source-all-platforms).
-> Beam does not ship installers for platforms that are not listed in a release.
+- Windows: `beam-win-<version>.exe`
+- Linux: `beam-lin-<version>`
+- macOS, Apple silicon (M1 and later): `beam-mac-arm64-<version>.zip`
+- macOS, Intel: `beam-mac-intel-<version>.zip`
 
-## Windows
+Since v1.0.0 these have Beam's new interface. For v1.0.0 only, the previous
+interface is also published for Windows and Linux as `beam-wx-win-<version>.exe`
+and `beam-wx-lin-<version>`. Both use the same settings and profiles, so you can
+try one and go back to the other.
 
-1. Download the Windows build from the latest release.
-2. Copy it to a folder you like.
-3. Double-click it to start, or run it from a command line to see log output if
-   something goes wrong.
-
-## Linux
-
-1. Download the Linux build from the latest release.
-2. Copy it to a folder you like.
-3. Start it from your file manager, or run it from a shell to see log output.
-
-If you are on Linux and use the network/browser display, you may need to open the
-firewall port. See [Network Display](../network-display).
-
-## macOS
-
-A prebuilt macOS app may not always be available. If the latest release does not
-include a macOS build, [run Beam from source](#run-from-source-all-platforms)
-instead. A packaging guide for collaborators lives in
-[BUILD_MACOS.md](../BUILD_MACOS).
+On macOS, unzip the download and move the app to Applications. Beam is not
+notarized by Apple, so macOS blocks the first launch: allow it once in System
+Settings > Privacy & Security > **Open Anyway**. See
+[Troubleshooting](../troubleshooting#macos-app-blocked-on-first-launch).
 
 ## Run from source (all platforms)
 
@@ -65,9 +51,13 @@ python beam.py
 
 ### macOS
 
-Use the same Python steps as Linux. See the collaborator packaging guide in
+Use the same Python steps as Linux. To build the app yourself, see
 [BUILD_MACOS.md](../BUILD_MACOS) and the build notes in
 [../BUILD.md](https://github.com/MrNidnan/beam-project/blob/master/BUILD.md).
+
+Running from source starts the new interface. To use the previous one (v1.0.0
+only), start Beam with `python beam.py --ui=wx`. If the new interface's toolkit
+(PySide6) is not installed, Beam starts the previous one automatically.
 
 ## Having trouble?
 

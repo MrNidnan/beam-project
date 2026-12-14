@@ -32,7 +32,8 @@ import subprocess
 import sys
 
 import wx
-from bin.beamutils import logLevelList, normalizeMacControlHeight, setLogLevel
+from bin.beamutils import logLevelList, setLogLevel
+from bin.ui.wx.windowutils import normalizeMacControlHeight
 from bin.modules import mixxxutils
 
 
@@ -195,7 +196,7 @@ class BasicSettingsPanel(wx.Panel):
             icecast_grid,
             "Listen port",
             lambda parent: self._build_spin_field(parent, self.BeamSettings.getIcecastPort(), self.OnIcecastPortChanged, minimum=1, maximum=65535),
-            helper_text="Port Beam listens on for Traktor/Icecast stream metadata (HTTP SOURCE). Default: 8000. Restart Beam after changing.",
+            helper_text="Port Beam listens on for Traktor/Icecast stream metadata (HTTP SOURCE). Default: 8000. A new port is picked up within one refresh interval.",
         )
         _, _, self.IcecastTestButton = self._add_section_row(
             self.icecastSection,
@@ -289,7 +290,7 @@ class BasicSettingsPanel(wx.Panel):
         self.smtcSection, smtc_grid = self._create_section(
             self.rightColumnPanel,
             "Now Playing",
-            "Reads the OS now-playing session (Windows SMTC / Linux MPRIS): Spotify, "
+            "Reads the OS now-playing session (Windows SMTC / Linux MPRIS / macOS MediaRemote): Spotify, "
             "Apple Music, YouTube Music, browsers and more. Offline, no internet required.",
         )
         _, _, self.SMTCSourceDropdown = self._add_section_row(
@@ -837,7 +838,7 @@ class BasicSettingsPanel(wx.Panel):
     def OnSMTCDetect(self, event):
         from bin.modules import nowplayingsource
         if not nowplayingsource.is_available():
-            wx.MessageBox('Now Playing is only available on Windows (SMTC) and Linux (MPRIS).', 'Now Playing', wx.OK | wx.ICON_INFORMATION)
+            wx.MessageBox('Now Playing is only available on Windows (SMTC), Linux (MPRIS) and macOS (MediaRemote).', 'Now Playing', wx.OK | wx.ICON_INFORMATION)
             return
 
         try:
@@ -893,7 +894,7 @@ class BasicSettingsPanel(wx.Panel):
     def OnSMTCTest(self, event):
         from bin.modules import nowplayingsource
         if not nowplayingsource.is_available():
-            wx.MessageBox('Now Playing is only available on Windows (SMTC) and Linux (MPRIS).', 'Now Playing test', wx.OK | wx.ICON_INFORMATION)
+            wx.MessageBox('Now Playing is only available on Windows (SMTC), Linux (MPRIS) and macOS (MediaRemote).', 'Now Playing test', wx.OK | wx.ICON_INFORMATION)
             return
 
         try:
@@ -1087,7 +1088,7 @@ class BasicSettingsPanel(wx.Panel):
         show_icecast_settings = moduleName == 'Icecast'
         self.icecastSection.Show(show_icecast_settings)
 
-        show_smtc_settings = moduleName == 'Now Playing' and platform.system() in ('Windows', 'Linux')
+        show_smtc_settings = moduleName == 'Now Playing' and platform.system() in ('Windows', 'Linux', 'Darwin')
         self.smtcSection.Show(show_smtc_settings)
 
         show_jriver_settings = moduleName == 'JRiver' and platform.system() in ('Darwin', 'Windows')

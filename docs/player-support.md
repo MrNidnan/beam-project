@@ -5,7 +5,13 @@ module for that player — it does not mean every version has been heavily teste
 If you hit a problem, please report it:
 <https://github.com/MrNidnan/beam-project/issues>
 
-![Player selection dropdown in Beam settings](../images/user-manual/beam_1_media_selector.png)
+![Player page showing Foobar2000 settings and a successful connection test](../images/user-manual/beam_1_media_selector.png)
+
+Choose your player on the **Player** page, in **Media player**. Only that
+player's settings are shown under it, and they apply right away. **Test
+connection** checks the selected player and shows the result next to the button:
+`✓` with the play state and current song, or `✗` with the reason (for example
+`PlayerNotRunning`). `Details` shows more, such as the Mixxx database path.
 
 ## Which one should I choose?
 
@@ -26,7 +32,7 @@ Beam to follow whatever is playing, try **Now Playing**.
 | iTunes | ✅ | ✅ | — | |
 | Spotify | ✅ | ✅ | ✅ | |
 | Icecast | ✅ | ✅ | ✅ | Stream source |
-| Now Playing (SMTC / MPRIS) | ✅ | — | ✅ | System-wide; follows almost any app |
+| Now Playing (SMTC / MediaRemote / MPRIS) | ✅ | ✅ | ✅ | System-wide; follows almost any app |
 | Cog / Decibel / Swinsian / Vox / Embrace | — | ✅ | — | macOS native players |
 | Audacious / Banshee / Clementine / Rhythmbox / Strawberry | — | — | ✅ | Linux native players |
 
@@ -40,7 +46,7 @@ setup if you are comfortable installing one Foobar2000 component.
 - Beam connects to one Beefweb server URL.
 - If you run a second foobar2000 instance for prelisten, make sure only the main
   playback instance is exposed through the Beefweb URL Beam uses.
-- You can save the Beefweb URL, username, and password in Beam Preferences.
+- Enter the Beefweb URL, username, and password on Beam's **Player** page.
 
 Full details: [FOOBAR_MODULE.md](../FOOBAR_MODULE)
 
@@ -74,9 +80,11 @@ control option; turning it on lets Beam read JRiver more reliably.
 ## Mixxx (Windows, macOS, Linux)
 
 Beam reads Mixxx from its local `mixxxdb.sqlite` database. It auto-detects the
-path, and you can override it in `Preferences > Basic Settings > Mixxx`.
+path (shown greyed out in the empty **Database path** field), and you can
+override it on the **Player** page with Mixxx selected.
 
-- Use **Run test** to see the database path, playback status, and current metadata.
+- Use **Test connection** to see the database path, playback status, and current
+  metadata.
 - Behavior depends on how Mixxx history and Auto DJ are configured.
 - **Limitation:** `Next Tanda` can be inaccurate because Beam reads history + the
   Auto DJ queue rather than a live deck API.
@@ -94,16 +102,19 @@ MediaMonkey integration.
 - **Spotify** — supported; also readable through Now Playing.
 - **AIMP / Winamp** — Windows.
 - **Icecast** — stream source on all platforms.
-- **macOS native:** Cog, Decibel, Swinsian, Vox, Embrace.
+- **macOS native:** Cog, Decibel, Swinsian, Vox, Embrace (any other macOS player: try Now Playing).
 - **Linux native:** Audacious, Banshee, Clementine, Rhythmbox, Strawberry.
 
-## Now Playing (SMTC / MPRIS)
+## Now Playing (SMTC / MediaRemote / MPRIS)
 
 Use **Now Playing** when you just want Beam to follow whatever your computer is
 already playing, without setting up a specific player. It reads the operating
 system's own media session — no account, internet, or API key.
 
 - **Windows** reads the **SMTC** session (the same info in the volume/media flyout).
+- **macOS** reads the **MediaRemote** session (the same info in the Control
+  Center *Now Playing* widget). Nothing to install: Beam includes the small
+  helper it needs ([mediaremote-adapter](https://github.com/ungive/mediaremote-adapter)).
 - **Linux** reads the **MPRIS** session over D-Bus.
 
 ### What works
@@ -111,11 +122,18 @@ system's own media session — no account, internet, or API key.
 Almost any app that publishes an OS media session: Spotify, Apple Music (Windows),
 Amazon Music, YouTube Music desktop, TIDAL, Deezer, and (on Linux) VLC, mpv,
 Rhythmbox, Clementine, Strawberry, Audacious, and more. Browsers (Chrome, Edge,
-Firefox) also work while a tab is playing media.
+Firefox) also work while a tab is playing media. On macOS this includes Music,
+Spotify, Safari/Chrome/Firefox tabs, TIDAL, Deezer, IINA, VLC and the native
+players (Swinsian, Vox, Embrace...).
 
 Use **Detect** to list apps publishing a session right now, pick a **Source app**,
-or leave it on **Active session** to follow whatever is playing. **Run test** shows
-the resolved app, status, and current track.
+or leave it on **Active session** to follow whatever is playing. **Test
+connection** shows the resolved app, status, and current track.
+
+On **macOS** the system has a single now-playing app, so **Detect** lists the
+app that is playing now. Choosing it as **Source app** keeps Beam on that app
+even when another app takes over the Control Center widget (for example a video
+in a browser).
 
 ![Now Playing settings](../images/user-manual/beam_now_playing.png)
 
@@ -125,6 +143,11 @@ The OS media session only exposes a few fields, so Beam can usually read **title
 **artist**, often **album**, sometimes **cover art**, and rarely **genre**. Other
 tags that file-based players provide — comment, composer, year, album artist — are
 generally **not** available and will be blank.
+
+> **macOS:** Apple restricted MediaRemote access in macOS 15.4. Beam goes
+> through the system Perl, which macOS still allows; a future macOS update could
+> close that route. If Now Playing stops working after an update, use a
+> dedicated player module (Music/iTunes, Spotify, Swinsian...) and report it.
 
 > **Streaming services:** TIDAL, Qobuz, YouTube Music, Spotify and similar are not
 > directly integrated as dedicated players. They **may work through Now Playing**
