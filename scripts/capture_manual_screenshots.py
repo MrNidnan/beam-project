@@ -13,7 +13,8 @@
 #   sips -Z 1280 OUTPUT_DIR/*.png
 # Set SHOT_EMPTY=1 for the "no song" shot (beam_empty_preview.png) only.
 #
-# Shots that need another OS (Now Playing / SMTC / MPRIS) are not produced.
+# beam_now_playing.png shows Now Playing (MediaRemote) with a fake session, so
+# nothing needs to play. Windows (SMTC) and Linux (MPRIS) shots are not produced.
 
 import os
 import sys
@@ -41,6 +42,35 @@ def main():
         env['HOME'] = tempfile.mkdtemp(prefix='beam-manual-')
         return subprocess.run([sys.executable, __file__, out, '--child'], cwd=str(ROOT), env=env).returncode
     return capture(out)
+
+
+def fake_now_playing(npd, song):
+    # Replace the Now Playing backend (MediaRemote on macOS) with one fixed
+    # session, so the shot does not depend on what is playing.
+    import types
+    from bin.modules import nowplayingsource
+    from bin.songclass import SongObject
+
+    # The OS session gives title, artist and album only (no genre or year).
+    song = SongObject(p_artist=song.Artist, p_title=song.Title, p_album='Lucio Demare 1942-1944')
+
+    real = nowplayingsource._backend
+    bundle_id = 'com.apple.Music'
+
+    def friendly(identifier):
+        return real.aumid_friendly_name(identifier) if real else identifier
+
+    def run_with_details(max_tanda, preferred=''):
+        details = {'route': 'mediaremote (bundled)', 'aumid': bundle_id,
+                   'appName': friendly(bundle_id), 'sessionCount': 1}
+        return [song], 'Playing', details
+
+    nowplayingsource._backend = types.SimpleNamespace(
+        aumid_friendly_name=friendly,
+        list_sessions=lambda timeout=5: [{'aumid': bundle_id, 'name': friendly(bundle_id), 'status': 'Playing'}],
+        run_with_details=run_with_details,
+        run=lambda max_tanda, preferred='': ([song], 'Playing'),
+    )
 
 
 def capture(out):
@@ -115,6 +145,20 @@ def capture(out):
             combo.activated.emit(index)
             pump(600)
             save(player, name)
+
+        # Now Playing, with a fake system session (Music playing the first
+        # sample song), then Detect and Test connection.
+        index = combo.findText('Now Playing')
+        if index >= 0:
+            fake_now_playing(npd, songs[0])
+            combo.setCurrentIndex(index)
+            combo.activated.emit(index)
+            pump(1500)
+            player.form.editor('smtc.preferred_app').detect()
+            pump(800)
+            player.runTest()
+            pump(1200)
+            save(w, 'beam_now_playing.png')
         index = combo.findText('iTunes')
         combo.setCurrentIndex(index)
         combo.activated.emit(index)

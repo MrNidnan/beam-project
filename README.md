@@ -18,7 +18,7 @@ It is made for milongas and tango events, but it can also be used anywhere you w
 
 ## Who Beam Is For
 
-Beam is designed for DJs, teachers, oprganizers and whoever wants a clear and attractive song display without needing to edit code or deal with complicated technical setup every time.
+Beam is designed for DJs, teachers, organizers and whoever wants a clear and attractive song display without needing to edit code or deal with complicated technical setup every time.
 
 If you can start your music player and use a settings window, you can use Beam.
 
@@ -84,6 +84,10 @@ https://github.com/MrNidnan/beam-project/issues
 - Icecast
 - JRiver
 - Now Playing (MediaRemote) — reads the macOS now-playing session of almost any app/browser (Music, Spotify, Safari/Chrome tabs, TIDAL, Deezer ...); bundled, nothing to install
+
+![Beam Player page on macOS with Now Playing following Music, and Test connection showing the current song](docs/images/user-manual/beam_now_playing.png)
+
+Now Playing only gets what the system media session reports: title, artist and usually album. Genre, year and the other tags used by moods and rules are often empty. For those, use a dedicated player module. See [docs/player-support.md](docs/player-support.md).
 
 ### Linux
 
@@ -190,7 +194,7 @@ contain the full history.
 ## Browser and Tablet Display
 
 Beam can also publish the current display over your local network, so a phone, tablet, or another browser can show the same information.
-Make sure you have the firewall port open if erun under Linux!
+On Linux, make sure the firewall allows the display port (8765 by default).
 
 This is useful for:
 
