@@ -123,6 +123,11 @@ FIELDS = (
           help='Leave blank to use the platform default.',
           visible_when=_when_module('Mixxx')),
 
+    Field('tangoq.database_path', ('TangoQ', 'DatabasePath'), STRING, 'Database path', PAGE_PLAYER,
+          default='', strip=True, widget='file', section='TangoQ',
+          help='Leave blank to use the platform default (tangoq.db in the TangoQ settings folder).',
+          visible_when=_when_module('TangoQ')),
+
     Field('icecast.port', ('Icecast', 'Port'), INT, 'Listen port', PAGE_PLAYER,
           default=8000, minimum=1, maximum=65535, section='Icecast / Traktor',
           help='Port Beam listens on for Traktor/Icecast stream metadata. Default: 8000.',

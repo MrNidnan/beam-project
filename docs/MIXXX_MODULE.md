@@ -79,6 +79,22 @@ The `Test connection` button on the **Player** page shows:
 - Pause and stop are not reliably distinguishable from sqlite alone.
 - Next tanda detection can be wrong when Beam is reading a history-first Mixxx snapshot, because the first row comes from already-played history and the remaining rows come from the current Auto DJ queue.
 - The current queue query expects the Mixxx tables `Playlists`, `PlaylistTracks`, `library`, and `track_locations` to exist.
+- A repeated cortina can be missed. See [Repeated Cortinas](#repeated-cortinas).
+
+## Repeated Cortinas
+
+Beam takes the current song from Mixxx's session History. Mixxx does not log a track again if it played recently: it logs a repeat only when more than a set number of other tracks have played in between. The default is 6.
+
+A milonga that reuses the same cortina repeats it after every tanda, so 3 or 4 tracks apart. That is inside the default window, so Mixxx leaves the repeated cortina out of History, and Beam keeps showing the last song of the tanda while the cortina plays.
+
+To fix it, lower the setting in Mixxx:
+
+1. Open **Preferences -> Library**.
+2. Under **Session History**, set **Track duplicate distance** below the length of your shortest tanda: `2` for 3-track tandas, or `0` to log every repeat.
+
+Using a different cortina file each time also avoids it.
+
+Tracks loaded onto a deck by hand are logged like any other, so Beam shows them. TangoQ, a Mixxx fork for tango, logs every repeat but not tracks loaded by hand; see [TANGOQ_MODULE.md](TANGOQ_MODULE.md).
 
 ## Diagnostics And Testing
 

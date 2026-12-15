@@ -2,6 +2,18 @@
 
 All notable changes in this fork are documented in this file.
 
+## v1.0.1 - 2026-12-15
+
+### Added
+
+- **TangoQ player** (Windows, macOS, Linux). Beam reads the current song and the
+  upcoming queue from TangoQ's `tangoq.db`. TangoQ keeps played tracks in its
+  queue, so Beam places the playing track from History instead of assuming the
+  top of the queue is next. Select **TangoQ** on the Player page; the database
+  path is detected automatically and can be overridden. Tracks loaded onto a
+  deck by hand are not shown, because TangoQ does not log them to History; see
+  `docs/TANGOQ_MODULE.md`.
+
 ## v1.0.0 - 2026-12-13
 
 ### Beam 1.0: a new interface — feedback wanted

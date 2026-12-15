@@ -84,6 +84,22 @@ def _test_mixxx(settings):
     return result
 
 
+def _test_tangoq(settings):
+    from bin.modules import tangoqmodule
+    playlist, status, details = tangoqmodule.run_with_details(settings.getMaxTandaLength(), [], emit_debug_log=False)
+    lines = ['Database path: {0}'.format(details.get('databasePath', '')),
+             'Path source: {0}'.format(details.get('pathSource', '')),
+             'Metadata source: {0}'.format(details.get('metadataSource', ''))]
+    if len(playlist) > 1:
+        lines.append('Next in queue: {0} - {1}'.format(playlist[1].Artist, playlist[1].Title))
+    if details.get('schemaMissingColumns'):
+        lines.append('Schema missing columns: {0}'.format(', '.join(details['schemaMissingColumns'])))
+    result = _result_from_details(status, playlist, details, lines)
+    if not playlist and not details.get('error'):
+        result.details.append(tangoqmodule.describe_tangoq_status_message(details, include_database_path=True))
+    return result
+
+
 def _test_now_playing(settings):
     from bin.modules import nowplayingsource
     if not nowplayingsource.is_available():
@@ -162,6 +178,8 @@ def run_test(settings, module_name=None):
     try:
         if module_name == 'Mixxx':
             result = _test_mixxx(settings)
+        elif module_name == 'TangoQ':
+            result = _test_tangoq(settings)
         elif module_name == 'Now Playing':
             result = _test_now_playing(settings)
         elif module_name == 'Foobar2000':
