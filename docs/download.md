@@ -20,12 +20,12 @@ interface is also published for Windows and Linux as
 `beam-wx-win-<version>.exe` and `beam-wx-lin-<version>`. Both use the same
 settings and profiles, so you can try one and go back to the other.
 
-Latest release (v{{ site.data.strings.version }}):
+Latest release (v{{ site.data.strings.version }}). The previous interface is only in v1.0.0:
 
-| | New interface | Previous interface |
+| | New interface (v{{ site.data.strings.version }}) | Previous interface (v1.0.0) |
 |---|---|---|
-| Windows | [beam-win-v{{ site.data.strings.version }}.exe](https://github.com/MrNidnan/beam-project/releases/download/v{{ site.data.strings.version }}/beam-win-v{{ site.data.strings.version }}.exe) | [beam-wx-win-v{{ site.data.strings.version }}.exe](https://github.com/MrNidnan/beam-project/releases/download/v{{ site.data.strings.version }}/beam-wx-win-v{{ site.data.strings.version }}.exe) |
-| Linux | [beam-lin-v{{ site.data.strings.version }}](https://github.com/MrNidnan/beam-project/releases/download/v{{ site.data.strings.version }}/beam-lin-v{{ site.data.strings.version }}) | [beam-wx-lin-v{{ site.data.strings.version }}](https://github.com/MrNidnan/beam-project/releases/download/v{{ site.data.strings.version }}/beam-wx-lin-v{{ site.data.strings.version }}) |
+| Windows | [beam-win-v{{ site.data.strings.version }}.exe](https://github.com/MrNidnan/beam-project/releases/download/v{{ site.data.strings.version }}/beam-win-v{{ site.data.strings.version }}.exe) | [beam-wx-win-v1.0.0.exe](https://github.com/MrNidnan/beam-project/releases/download/v1.0.0/beam-wx-win-v1.0.0.exe) |
+| Linux | [beam-lin-v{{ site.data.strings.version }}](https://github.com/MrNidnan/beam-project/releases/download/v{{ site.data.strings.version }}/beam-lin-v{{ site.data.strings.version }}) | [beam-wx-lin-v1.0.0](https://github.com/MrNidnan/beam-project/releases/download/v1.0.0/beam-wx-lin-v1.0.0) |
 | macOS, Apple silicon (M1 and later) | [beam-mac-arm64-v{{ site.data.strings.version }}.zip](https://github.com/MrNidnan/beam-project/releases/download/v{{ site.data.strings.version }}/beam-mac-arm64-v{{ site.data.strings.version }}.zip) | [run from source](#macos) |
 | macOS, Intel | [beam-mac-intel-v{{ site.data.strings.version }}.zip](https://github.com/MrNidnan/beam-project/releases/download/v{{ site.data.strings.version }}/beam-mac-intel-v{{ site.data.strings.version }}.zip) | [run from source](#macos) |
 

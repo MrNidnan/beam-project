@@ -32,9 +32,13 @@ More:
 
 ## Works with your players
 
-Foobar2000, VirtualDJ, JRiver, Mixxx, MediaMonkey, AIMP, iTunes, Spotify, Icecast,
-and native macOS/Linux players. The **Now Playing** source follows almost any app
-through the operating system's media session — no account or API key needed.
+Foobar2000, VirtualDJ, JRiver, Mixxx, TangoQ, MediaMonkey, AIMP, iTunes, Spotify,
+Icecast, and native macOS/Linux players. The **Now Playing** source follows almost
+any app through the operating system's media session — no account or API key needed.
+
+**New in v1.0.1:** [TangoQ](https://github.com/seemantadutta/tangoq), the Mixxx
+fork for tango DJs. Beam shows the current song and the next tanda from the
+TangoQ queue. See [TangoQ](player-support#tangoq-windows-macos-linux).
 
 ![Beam Player page on Windows with Foobar2000 selected and a live preview](images/user-manual/beam_1_media_selector.png)
 

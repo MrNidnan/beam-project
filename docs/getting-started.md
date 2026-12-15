@@ -24,7 +24,7 @@ Changes apply right away and are saved automatically. There is no Save button.
 
 1. Open the **Player** page (the first page).
 2. Choose the music player you use live in **Media player** (for example
-   Foobar2000, VirtualDJ, JRiver, Mixxx, or **Now Playing**). Only the settings
+   Foobar2000, VirtualDJ, JRiver, Mixxx, TangoQ, or **Now Playing**). Only the settings
    of the selected player are shown.
 3. Click **Test connection**. Beam shows the result next to the button, for
    example `✓ Playing — Di Sarli · El amanecer`.

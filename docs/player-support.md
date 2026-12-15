@@ -27,6 +27,7 @@ Beam to follow whatever is playing, try **Now Playing**.
 | VirtualDJ | ✅ | ✅ | — | History file or network control |
 | JRiver | ✅ | ✅ | — | Direct + MCWS; zone support |
 | Mixxx | ✅ | ✅ | ✅ | Reads the local `mixxxdb.sqlite` |
+| TangoQ | ✅ | ✅ | ✅ | From v1.0.1. Mixxx fork for tango; reads the local `tangoq.db` |
 | MediaMonkey | ✅ | — | — | Not for portable installs |
 | AIMP / Winamp | ✅ | — | — | AIMP added for Windows |
 | iTunes | ✅ | ✅ | — | |
@@ -88,8 +89,43 @@ override it on the **Player** page with Mixxx selected.
 - Behavior depends on how Mixxx history and Auto DJ are configured.
 - **Limitation:** `Next Tanda` can be inaccurate because Beam reads history + the
   Auto DJ queue rather than a live deck API.
+- **Limitation:** a cortina repeated within 6 tracks is not logged to Mixxx
+  History, so Beam keeps showing the previous song while it plays. Lower
+  **Preferences -> Library -> Session History -> Track duplicate distance**
+  below your shortest tanda (for example `2`).
 
 Full details: [MIXXX_MODULE.md](../MIXXX_MODULE)
+
+## TangoQ (Windows, macOS, Linux)
+
+Available from **Beam v1.0.1**.
+
+[TangoQ](https://github.com/seemantadutta/tangoq) is a Mixxx fork for tango DJs.
+Select **TangoQ** (not Mixxx) as the player: TangoQ keeps its own settings
+folder and database, and its queue keeps played tracks, which the Mixxx player
+would report as upcoming.
+
+Beam reads `tangoq.db` from the TangoQ settings folder:
+
+- Windows: `%LOCALAPPDATA%\TangoQ\tangoq.db`
+- macOS: `~/Library/Containers/io.github.seemantadutta.tangoq/Data/Library/Application Support/TangoQ/tangoq.db`
+- Linux: `~/.tangoq/tangoq.db`
+
+You can override the path on the **Player** page with TangoQ selected.
+
+- Use **Test connection** to see the database path, the current song and the
+  next song in the queue.
+- The current song is the newest entry in TangoQ's History for this session.
+- The upcoming songs are the queue entries after it. Beam finds the playing
+  entry by matching the recent History against the queue, so a cortina that is
+  reused later in the queue is still placed correctly.
+- When TangoQ has started no track for an hour, Beam reports `Unknown` instead
+  of showing a song from an earlier night.
+- On Windows Beam reports `PlayerNotRunning` when `tangoq.exe` is not running.
+- **Limitation:** tracks loaded onto a deck by hand are not shown, because
+  TangoQ does not log them to History in tango mode.
+
+Full details: [TANGOQ_MODULE.md](../TANGOQ_MODULE)
 
 ## MediaMonkey (Windows)
 

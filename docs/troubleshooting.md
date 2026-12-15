@@ -108,13 +108,13 @@ log.
 
 The macOS download is a zip: `beam-mac-arm64-<version>.zip` for Apple silicon
 (M1 and later) or `beam-mac-intel-<version>.zip` for Intel. Unzip it and move
-the app (for example `beam-mac-arm64-v1.0.0.app`) to Applications.
+the app (for example `beam-mac-arm64-v1.0.1.app`) to Applications.
 
 Beam is not notarized by Apple, so the first time you open it macOS shows one of
 these messages:
 
-- “beam-mac-arm64-v1.0.0” is damaged and can’t be opened
-- Apple could not verify “beam-mac-arm64-v1.0.0” is free of malware
+- “beam-mac-arm64-v1.0.1” is damaged and can’t be opened
+- Apple could not verify “beam-mac-arm64-v1.0.1” is free of malware
 
 Allow it once in either of these ways. Later launches open normally.
 

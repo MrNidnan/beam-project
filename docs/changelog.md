@@ -10,6 +10,11 @@ Latest releases and downloads:
 A friendly summary of the most notable changes in this fork. See the full
 changelog for every detail.
 
+- **TangoQ support (v1.0.1)** — Beam reads [TangoQ](https://github.com/seemantadutta/tangoq),
+  the Mixxx fork for tango DJs: the current song from its History and the next
+  tanda from its queue, on Windows, macOS and Linux. See
+  [Player Support](../player-support#tangoq-windows-macos-linux).
+
 - **Beam 1.0 — new interface (v1.0.0)** — one window with the live preview and the live
   buttons always visible, no Save button, drag-and-drop moods/rules/text items,
   click-and-drag texts on the preview, *Test connection*, profile save/revert,
