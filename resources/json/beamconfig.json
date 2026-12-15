@@ -30,6 +30,9 @@
   "Mixxx": {
     "DatabasePath": ""
   },
+  "TangoQ": {
+    "DatabasePath": ""
+  },
   "VirtualDJ": {
     "IntegrationMode": "History File",
     "HistoryPath": "",
@@ -83,6 +86,7 @@
         "Rhythmbox",
         "Spotify",
         "Mixxx",
+        "TangoQ",
         "Icecast",
         "Strawberry",
         "Now Playing"
@@ -98,6 +102,7 @@
         "Spotify",
         "Winamp/AIMP",
         "Mixxx",
+        "TangoQ",
         "Icecast",
         "JRiver",
         "Now Playing"
@@ -114,6 +119,7 @@
         "Spotify",
         "Embrace",
         "Mixxx",
+        "TangoQ",
         "Icecast",
         "JRiver",
         "Now Playing"

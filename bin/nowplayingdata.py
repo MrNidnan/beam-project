@@ -478,6 +478,11 @@ class NowPlayingData:
             from bin.modules import virtualdjmodule
             self.currentPlaylist, self.PlaybackStatus = virtualdjmodule.run(currentSettings.getMaxTandaLength(), self.rawPlaylist)
 
+        if currentSettings.getSelectedModuleName() == 'TangoQ':
+            from bin.modules import tangoqmodule
+            self.currentPlaylist, self.PlaybackStatus, tangoq_details = tangoqmodule.run_with_details(currentSettings.getMaxTandaLength(), self.rawPlaylist)
+            self.ModuleStatusMessage = tangoqmodule.describe_tangoq_status_message(tangoq_details) if tangoq_details else ""
+
         if currentSettings.getSelectedModuleName() == 'Icecast':
             from bin.modules import icecastmodule
             self.currentPlaylist, self.PlaybackStatus = icecastmodule.run(currentSettings.getMaxTandaLength(), self.rawPlaylist, currentSettings.getIcecastPort())

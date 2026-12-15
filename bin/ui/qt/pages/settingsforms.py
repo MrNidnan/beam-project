@@ -236,11 +236,18 @@ class PlayerPage(QWidget):
         # An empty path means the platform default: show which one.
         try:
             from bin.modules import mixxxutils
-            candidates = mixxxutils.get_mixxx_database_candidates()
+            self._show_default_path('mixxx.database_path', mixxxutils.get_mixxx_database_candidates())
         except Exception:
-            candidates = []
-        editor = self.form.editor('mixxx.database_path')
-        edit = getattr(editor.widget, 'edit', None)
+            pass
+        try:
+            from bin.modules import tangoqmodule
+            self._show_default_path('tangoq.database_path', tangoqmodule.get_tangoq_database_candidates())
+        except Exception:
+            pass
+
+    def _show_default_path(self, key, candidates):
+        editor = self.form.editor(key)
+        edit = getattr(editor.widget, 'edit', None) if editor is not None else None
         if candidates and edit is not None:
             edit.setPlaceholderText('Default: ' + candidates[0])
 

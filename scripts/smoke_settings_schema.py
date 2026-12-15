@@ -35,6 +35,7 @@ LEGACY_SETTERS = {
     'foobar.password': ('setFoobarBeefwebPassword', 'p@ss word', 'p@ss word'),
     'jriver.target_zone': ('setJRiverTargetZone', ' ', ' '),
     'mixxx.database_path': ('setMixxxDatabasePath', ' /tmp/mixxxdb.sqlite ', ' /tmp/mixxxdb.sqlite '),
+    'tangoq.database_path': ('setTangoQDatabasePath', ' /tmp/tangoq.db ', ' /tmp/tangoq.db '),
     'icecast.port': ('setIcecastPort', 8123, 8123),
     'virtualdj.integration_mode': ('setVirtualDJIntegrationMode', 'Network Control', 'Network Control'),
     'virtualdj.history_path': ('setVirtualDJHistoryPath', ' C:/VDJ/History/tracklist.txt', ' C:/VDJ/History/tracklist.txt'),

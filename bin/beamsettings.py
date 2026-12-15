@@ -384,6 +384,9 @@ class BeamSettings:
     def getMixxx(self):
         return self._beamConfigData['Mixxx']
 
+    def getTangoQ(self):
+        return self._beamConfigData['TangoQ']
+
     def getVirtualDJ(self):
         return self._beamConfigData['VirtualDJ']
 
@@ -430,6 +433,13 @@ class BeamSettings:
 
     def setMixxxDatabasePath(self, database_path):
         self.getMixxx()['DatabasePath'] = str(database_path).strip()
+        self._markDirty()
+
+    def getTangoQDatabasePath(self):
+        return str(self.getTangoQ().get('DatabasePath', '')).strip()
+
+    def setTangoQDatabasePath(self, database_path):
+        self.getTangoQ()['DatabasePath'] = str(database_path).strip()
         self._markDirty()
 
     def setJRiverTargetZone(self, target_zone):

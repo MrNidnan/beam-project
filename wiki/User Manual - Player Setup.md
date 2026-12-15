@@ -97,9 +97,27 @@ When Beam can read Mixxx playlist data it reports that playback is inferred from
 
 One limitation of the Mixxx sqlite approach is that `Next Tanda` can be inaccurate. Beam may combine the latest already-played history row with the current Auto DJ queue, so the boundary between the current tanda and the next one is not always reliable.
 
+If you reuse the same cortina, lower **Preferences -> Library -> Session History -> Track duplicate distance** in Mixxx below the length of your shortest tanda (for example `2`). With the default of 6, Mixxx does not log a cortina that repeats within 6 tracks, so Beam keeps showing the previous song while the cortina plays.
+
 Beam tolerates older Mixxx database schemas that omit optional fields such as comment, composer, or album artist. In that case Beam still loads the track and queue information but leaves the missing fields blank.
 
 For the full Mixxx integration details and troubleshooting notes, see [docs/MIXXX_MODULE.md](../docs/MIXXX_MODULE.md).
+
+## TangoQ
+
+TangoQ is a Mixxx fork for tango DJs. Select **TangoQ** as the player, not Mixxx: TangoQ keeps its own database (`tangoq.db`) in its own settings folder, and its queue keeps played tracks.
+
+Beam auto-detects the database:
+
+- Windows: `%LOCALAPPDATA%\TangoQ\tangoq.db`
+- macOS: `~/Library/Containers/io.github.seemantadutta.tangoq/Data/Library/Application Support/TangoQ/tangoq.db`
+- Linux: `~/.tangoq/tangoq.db`
+
+Beam shows the newest track in TangoQ's History as the current song, and the queue entries after it as the next songs. Use **Test connection** on the Player page to check the database path, the current song and the next song.
+
+Limitation: in tango mode TangoQ logs to History only the tracks it starts itself. A track loaded onto a deck by hand is not logged, so Beam keeps showing the last track TangoQ started.
+
+For the full TangoQ integration details and limitations, see [docs/TANGOQ_MODULE.md](../docs/TANGOQ_MODULE.md).
 
 ## MediaMonkey
 
