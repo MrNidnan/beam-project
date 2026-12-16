@@ -147,6 +147,59 @@ each player.
 
 If you are building Beam on macOS, see [BUILD_MACOS.md](../BUILD_MACOS).
 
+## Linux: Beam does not start
+
+If `beam-lin-…` closes right away without a message (while the `beam-wx-lin-…`
+build works), start it from a terminal to see why:
+
+```bash
+chmod +x beam-lin-v1.0.0
+./beam-lin-v1.0.0
+```
+
+### `Could not initialize GLX`
+
+If the output ends with `qt.glx: qglx_findConfig: Failed to finding matching
+FBConfig …` and `Could not initialize GLX`, Beam cannot use OpenGL on this
+system. Start Beam with the software renderer:
+
+```bash
+BEAM_QT_RENDERER=widget ./beam-lin-v1.0.0
+```
+
+Newer versions detect this and use the software renderer by themselves (the
+log then says `OpenGL unavailable …, using the raster renderer`).
+
+To help fix the cause, run `LIBGL_DEBUG=verbose ./beam-lin-v1.0.0` and attach
+the output to a bug report.
+
+### `libxcb-cursor0 is needed`
+
+If the output says `xcb-cursor0 or libxcb-cursor0 is needed to load the Qt xcb
+platform plugin`, or `Could not load the Qt platform plugin "xcb"`, the system
+is missing libraries that Beam's interface (Qt) needs. Install them (Ubuntu,
+Debian, Mint and similar):
+
+```bash
+sudo apt install libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 \
+  libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xkb1 \
+  libegl1 libgl1 libfontconfig1
+```
+
+Newer versions check these libraries at startup and show a message naming the
+missing ones (with `zenity`, `kdialog` or `xmessage`, when one is installed); the
+same message is in `beamlog.txt`. Running from source with wxPython installed,
+Beam starts the previous interface instead. If the check is wrong for your
+system, set `BEAM_SKIP_QT_CHECK=1` to skip it.
+
+### Other causes
+
+- the file is not executable: run `chmod +x` on it (browsers drop that flag when
+  downloading)
+- `/tmp` is mounted `noexec`: start Beam with `TMPDIR=~/.cache ./beam-lin-…`
+- for more detail, run `QT_DEBUG_PLUGINS=1 ./beam-lin-…` and include the output
+  in your bug report
+
 ## Linux — player not visible in Now Playing (MPRIS)
 
 The app must be open and actually playing to publish an MPRIS session. Some apps

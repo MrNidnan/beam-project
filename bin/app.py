@@ -197,27 +197,56 @@ def _load_ui_runner(ui_name):
     return run
 
 
+class QtPlatformUnavailable(Exception):
+    """The Qt UI cannot start: system libraries of its platform plugin are missing."""
+
+    def __init__(self, missing):
+        self.missing = missing
+        super().__init__("Qt UI unavailable, missing system libraries: "
+                         + ", ".join(soname for soname, _ in missing))
+
+
+def _check_ui_platform(ui_name):
+    # Qt aborts the process (no exception, nothing logged) when its xcb
+    # platform plugin cannot load, so check its libraries before importing it.
+    if ui_name != 'qt':
+        return
+    from bin import qtplatformcheck
+    missing = qtplatformcheck.check()
+    if missing:
+        raise QtPlatformUnavailable(missing)
+
+
 def resolve_ui(preferred, explicit=False):
     """Return (ui_name, run) for the preferred UI.
 
-    When the UI was not chosen explicitly and its toolkit is not installed
-    (e.g. a Qt-only build), fall back to the other one.
+    When the UI was not chosen explicitly and it cannot start (its toolkit is
+    not installed, e.g. a Qt-only build, or on Linux the Qt platform libraries
+    are missing), fall back to the other one.
     """
     candidates = [preferred]
     if not explicit:
         candidates += [name for name in UI_CHOICES if name != preferred]
 
-    last_error = None
+    errors = []
     for ui_name in candidates:
         try:
+            _check_ui_platform(ui_name)
             return ui_name, _load_ui_runner(ui_name)
+        except QtPlatformUnavailable as error:
+            logging.warning("Beam: %s", error)
+            errors.append(error)
         except ImportError as error:
             missing = str(getattr(error, 'name', '') or '').split('.')[0]
             if missing != UI_TOOLKIT_MODULES[ui_name]:
                 raise
             logging.warning("Beam: %s UI unavailable (%s is not installed).", ui_name, missing)
-            last_error = error
-    raise last_error
+            errors.append(error)
+    # Report the platform problem first: it is the one the user can fix.
+    for error in errors:
+        if isinstance(error, QtPlatformUnavailable):
+            raise error
+    raise errors[-1]
 
 
 ###############################################################################
@@ -259,6 +288,11 @@ def main(argv=None):
             stop_dmx()
 
         logging.info("Beam closed")
+    except QtPlatformUnavailable as e:
+        from bin import qtplatformcheck
+        text = qtplatformcheck.missing_message(e.missing)
+        logging.error("Beam: " + text)
+        qtplatformcheck.show_error('Beam cannot start', text)
     except Exception as e:
         logging.error(e, exc_info=True)
     return exit_code

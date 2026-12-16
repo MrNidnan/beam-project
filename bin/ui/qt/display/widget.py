@@ -6,8 +6,9 @@
 #   OpenGLDisplayWidget  QOpenGLWidget, GPU-composited (default)
 #   RasterDisplayWidget  plain QWidget, for machines without usable OpenGL
 #                        (VMs, old drivers) and headless runs
-# BEAM_QT_RENDERER=opengl|widget forces one; offscreen/minimal platforms use
-# the raster widget. BEAM_PAINT_STATS=1 logs paint times.
+# BEAM_QT_RENDERER=opengl|widget forces one; offscreen/minimal platforms, and
+# X11 sessions without a usable GLX config, use the raster widget.
+# BEAM_PAINT_STATS=1 logs paint times.
 
 import logging
 import os
@@ -23,13 +24,41 @@ PAINT_STATS_ENV = 'BEAM_PAINT_STATS'
 _HEADLESS_PLATFORMS = ('offscreen', 'minimal', 'vnc')
 
 
+_opengl_probe_result = None
+
+
+def opengl_available():
+    """True when the display may use OpenGL; probed once.
+
+    On X11, Qt aborts the whole process (qFatal "Could not initialize GLX")
+    when it finds no usable GLX config or visual, for a QOpenGLWidget window
+    and for a GLX context alike, so neither the try/except in
+    create_display_widget nor a Qt-side probe can catch it. Ask GLX directly
+    instead (bin/qtplatformcheck.py), which fails softly.
+    """
+    global _opengl_probe_result
+    if _opengl_probe_result is None:
+        _opengl_probe_result = True
+        if QGuiApplication.platformName() == 'xcb':
+            from bin import qtplatformcheck
+            ok, reason = qtplatformcheck.xcb_opengl_usable()
+            if not ok:
+                logging.warning(
+                    "OpenGL unavailable (%s), using the raster renderer. Set %s=opengl to force OpenGL.",
+                    reason, RENDERER_ENV)
+                _opengl_probe_result = False
+    return _opengl_probe_result
+
+
 def use_opengl():
     choice = str(os.environ.get(RENDERER_ENV, '') or '').strip().lower()
     if choice in ('widget', 'raster', 'software'):
         return False
     if choice in ('opengl', 'gl'):
         return True
-    return QGuiApplication.platformName() not in _HEADLESS_PLATFORMS
+    if QGuiApplication.platformName() in _HEADLESS_PLATFORMS:
+        return False
+    return opengl_available()
 
 
 class _DisplayPainting:
