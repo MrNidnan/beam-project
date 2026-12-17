@@ -2,6 +2,23 @@
 
 All notable changes in this fork are documented in this file.
 
+## v1.0.2 - 2026-12-15
+
+### Fixed
+
+- **Linux: Beam no longer crashes with `Could not initialize GLX`.** On systems
+  where OpenGL is not usable from Beam (reported on Xubuntu 26.04), Qt aborted
+  Beam right after start. Beam now asks GLX first and, if it offers no usable
+  config, paints the display with the software renderer (as with
+  `BEAM_QT_RENDERER=widget`) and logs why.
+- **Linux: Beam no longer fails silently when system libraries are missing.**
+  The Qt build closed without any message when the X11 libraries Qt needs
+  (most often `libxcb-cursor0`, missing on fresh Xubuntu installs) were not
+  installed. Beam now checks them before starting the interface, shows a
+  message with the `apt install` command and logs it to `beamlog.txt`. Running
+  from source with wxPython installed, it starts the previous interface
+  instead. See `docs/troubleshooting.md` ("Linux: Beam does not start").
+
 ## v1.0.1 - 2026-12-15
 
 ### Added

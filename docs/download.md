@@ -16,6 +16,11 @@ interface is also published for Windows and Linux as `beam-wx-win-<version>.exe`
 and `beam-wx-lin-<version>`. Both use the same settings and profiles, so you can
 try one and go back to the other.
 
+On Linux, make the download executable (`chmod +x beam-lin-<version>`) and
+start it. Beam needs a few X11 libraries that minimal installs (for example
+Xubuntu) may lack; if it does not start, install them as shown in
+[Troubleshooting](../troubleshooting#linux-beam-does-not-start).
+
 On macOS, unzip the download and move the app to Applications. Beam is not
 notarized by Apple, so macOS blocks the first launch: allow it once in System
 Settings > Privacy & Security > **Open Anyway**. See

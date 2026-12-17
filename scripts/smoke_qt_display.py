@@ -207,6 +207,63 @@ def benchmark():
         print('paint {0}x{1}: {2:.1f} ms/frame (software raster, fade)'.format(width, height, per_frame))
 
 
+def test_renderer_choice():
+    # The GLX probe (Linux X11 only) must never run, or change the renderer,
+    # on Windows, macOS or Wayland; on X11 a failed probe means raster.
+    from bin import qtplatformcheck
+    from bin.ui.qt.display import widget
+
+    original_gui = widget.QGuiApplication
+    original_probe = qtplatformcheck.xcb_opengl_usable
+    original_env = os.environ.pop(widget.RENDERER_ENV, None)
+    probed = []
+
+    def fake_platform(name):
+        class FakeGui:
+            @staticmethod
+            def platformName():
+                return name
+        widget.QGuiApplication = FakeGui
+        widget._opengl_probe_result = None
+
+    def failing_probe():
+        probed.append(True)
+        return False, 'test'
+
+    try:
+        qtplatformcheck.xcb_opengl_usable = failing_probe
+        for name in ('windows', 'cocoa', 'wayland', 'eglfs'):
+            fake_platform(name)
+            check(widget.use_opengl(), 'OpenGL stays the default on %s' % name)
+        check(not probed, 'GLX probe never runs off X11')
+
+        fake_platform('xcb')
+        check(not widget.use_opengl(), 'X11 without usable GLX uses the raster renderer')
+        check(len(probed) == 1, 'GLX probe runs on X11')
+        widget.use_opengl()
+        check(len(probed) == 1, 'GLX probe runs once')
+
+        qtplatformcheck.xcb_opengl_usable = lambda: (True, '')
+        fake_platform('xcb')
+        check(widget.use_opengl(), 'X11 with usable GLX keeps OpenGL')
+
+        os.environ[widget.RENDERER_ENV] = 'opengl'
+        qtplatformcheck.xcb_opengl_usable = failing_probe
+        fake_platform('xcb')
+        check(widget.use_opengl(), 'BEAM_QT_RENDERER=opengl overrides the probe')
+        os.environ[widget.RENDERER_ENV] = 'widget'
+        fake_platform('windows')
+        check(not widget.use_opengl(), 'BEAM_QT_RENDERER=widget still works everywhere')
+    finally:
+        widget.QGuiApplication = original_gui
+        widget._opengl_probe_result = None
+        qtplatformcheck.xcb_opengl_usable = original_probe
+        if original_env is None:
+            os.environ.pop(widget.RENDERER_ENV, None)
+        else:
+            os.environ[widget.RENDERER_ENV] = original_env
+
+
 def main():
     try:
         import PySide6  # noqa: F401
@@ -229,6 +286,7 @@ def main():
     test_caches_and_fade()
     test_cover_art_blackout_and_message()
     test_display_window()
+    test_renderer_choice()
     benchmark()
     print('Qt display smoke test passed')
     return 0
