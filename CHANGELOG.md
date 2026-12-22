@@ -2,6 +2,75 @@
 
 All notable changes in this fork are documented in this file.
 
+## Unreleased
+
+### Added
+
+- Mood stickers: each mood can carry a pool of animated clips (GIF/MP4/MOV/
+  M4V/WEBM) drawn on top of its background, so the sticker follows the genre
+  (the mood is picked from the song). A mood's sticker pool is edited in the
+  mood editor ("Add sticker...", "Remove selected", "No sticker"): clear the
+  chosen sticker, pick its corner and size, or place it at an exact X/Y
+  position (percent of the projection, clamped to stay inside the frame).
+- Sticker pool pick modes: the "Pick:" dropdown chooses how the next sticker
+  is taken when the song changes - "Random each song", "In list order"
+  (sequential, wrapping), or "Always the first". Stored per mood as
+  'StickerPickMode'; older configs keep behaving as random.
+- Multi-select in the mood editor's "Add sticker..." dialog: every chosen
+  file joins the mood's sticker pool in one pass (re-adding an existing
+  sticker is a no-op, never a duplicate entry).
+- Manual sticker pool ordering: "Move up" / "Move down" buttons next to the
+  pool list swap the highlighted sticker with its neighbour; the selection
+  follows the moved item and the buttons enable only where a swap is
+  possible. Order matters for the "In list order" pick mode.
+- Animated / video backgrounds: a mood background (and an artist background)
+  may be a GIF or a video clip. Both the clip and a mood sticker are decoded
+  out of process by ffmpeg into raw frames and composited by the same single
+  pipeline (one full-size frame per tick, no extra blits for the sticker);
+  without ffmpeg static backgrounds keep working as before.
+- Duplicate button for moods (Settings > Layout): copies the selected mood
+  (background, sticker pool, corner/size, layout, rules values) as a new entry
+  right below the original, named '<name> copy' ('X copy' duplicates to
+  'X copy 2', never 'X copy copy'). The copy starts INACTIVE so it does not
+  compete with the original for matching songs until its box is checked.
+- Duplicate button for profiles (Settings > Profiles): creates a copy of any
+  selected profile with its full configuration (moods, stickers, backgrounds,
+  layout, rules). Duplicating the active profile snapshots the current
+  in-memory settings, including unsaved changes; duplicating another profile
+  copies its persisted file. The locked Default profile can be duplicated too -
+  the copy is always unlocked. The duplicate does not become active; switch to
+  it explicitly.
+
+### Fixed
+
+- Manual song skips now always advance the sticker pool: the per-song rotation
+  no longer records the song identity while the on-screen mood has no sticker
+  pool (Default mood, a genre that matches no mood, or a transient state while
+  the player settles after a skip), so the mood that does match the song still
+  rotates for it instead of showing a stale sticker.
+- Sticker pool edits now reach the display immediately: removing the sticker
+  that is currently on screen re-picks right away instead of waiting for the
+  next song change. Pausing playback no longer burns a pool pick - resuming
+  the same song is not mistaken for a new song.
+- File pickers in the mood editor no longer fail with a shell "location is
+  not available" error when the remembered start directory is gone (deleted
+  external sticker/background). Sticker, background image and slideshow folder
+  pickers now fall back to the nearest existing ancestor directory.
+- The mood editor's "Remove selected" button now enables as soon as a sticker
+  is highlighted in the pool list. The list's selection event was not wired
+  up, so the button only refreshed after adding or removing entries.
+- Mood stickers (animated GIF/MP4 corner overlays) now also display when the
+  mood's background is itself an animated clip (MP4/MOV/WEBM/GIF). Previously
+  the sticker was silently skipped on video backgrounds. Both clips are decoded
+  and composited by the SAME single ffmpeg pipeline, so the paint path and CPU
+  cost are unchanged.
+
+### Changed
+
+- The wx interface stays the default UI in this fork (the sticker and animated
+  background features live there); the Qt UI is still available with
+  `--ui=qt` when PySide6 is installed.
+
 ## v1.0.2 - 2026-12-15
 
 ### Fixed
