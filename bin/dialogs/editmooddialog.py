@@ -30,15 +30,49 @@ import wx.lib.colourselect as colourselect
 import os
 import platform
 
-from bin.backgroundassets import import_background_asset, resolve_background_reference, to_persisted_background_reference
+from bin.backgroundassets import (
+    BACKGROUND_EXTENSIONS,
+    DEFAULT_STICKER_CORNER,
+    DEFAULT_STICKER_SIZE,
+    STICKER_CORNERS,
+    STICKER_PICK_MODES,
+    STICKER_PICK_MODE_LABELS,
+    STICKER_SIZE_RANGE,
+    import_background_asset,
+    mood_sticker_pool,
+    normalize_sticker_corner,
+    normalize_sticker_percent,
+    normalize_sticker_pick_mode,
+    normalize_sticker_size,
+    refresh_mood_sticker_pick,
+    resolve_background_reference,
+    sticker_pick_mode,
+    to_persisted_background_reference,
+)
 from bin.ui.wx.windowutils import normalizeMacControlHeight
 from bin.DMX import dmxmodule
 from bin.beamsettings import beamSettings
 from bin.dialogs.editlayoutitemdialog import EditLayoutItemDialog
 
 
-BACKGROUND_FILE_WILDCARD = "Image files(*.png,*.jpg)|*.png;*.jpg"
-BACKGROUND_EXTENSIONS = ('.jpg', '.jpeg', '.png')
+BACKGROUND_FILE_WILDCARD = (
+    # "All supported" is the default filter: with "Image files" first, GIF and
+    # video files sit greyed out unless the filter dropdown is switched, which
+    # reads as "animated backgrounds cannot be picked".
+    "All supported backgrounds(*.png,*.jpg,*.jpeg,*.gif,*.mp4,*.mov,*.m4v,*.webm)"
+    "|*.png;*.jpg;*.jpeg;*.gif;*.mp4;*.mov;*.m4v;*.webm"
+    "|Image files(*.png,*.jpg,*.jpeg)|*.png;*.jpg;*.jpeg"
+    "|Animated files(*.gif,*.mp4,*.mov,*.m4v,*.webm)|*.gif;*.mp4;*.mov;*.m4v;*.webm"
+)
+
+# A sticker is always decoded frame by frame, so only the animated family is
+# offered here - a still image would have nothing to animate.
+STICKER_FILE_WILDCARD = (
+    "Animated files(*.gif,*.mp4,*.mov,*.m4v,*.webm)|*.gif;*.mp4;*.mov;*.m4v;*.webm"
+)
+
+# Labels in the same order as STICKER_CORNERS.
+STICKER_CORNER_LABELS = ["Bottom right", "Bottom left", "Top right", "Top left"]
 
 # Background mode selector. Order must match BACKGROUND_MODE_VALUES.
 # "Keep existing" inherits the on-screen background and exposes the Readability
@@ -71,6 +105,20 @@ def _get_background_label_path(background_reference):
     if resolved_background.get('kind') == 'color':
         return resolved_background.get('colorValue', '') or str(background_reference or '')
     return resolved_background['absolutePath'] or resolved_background['relativePath'] or str(background_reference or '')
+
+
+def _existing_picker_directory(candidate_path):
+    # File dialogs raise a shell "location is not available" error when their
+    # start directory does not exist (a moved or deleted external asset, or a
+    # redirected profile without shell folders). Walk up to the nearest
+    # existing ancestor so the dialog always opens somewhere valid.
+    directory = os.path.dirname(os.path.abspath(str(candidate_path or '')))
+    while directory and not os.path.isdir(directory):
+        parent = os.path.dirname(directory)
+        if parent == directory:
+            return ''
+        directory = parent
+    return directory
 
 
 def _background_reference_is_color(background_reference):
@@ -254,6 +302,120 @@ class MoodEditorPanel(wx.Panel):
 
         self._set_selected_background_mode(self._resolve_initial_background_mode())
         self._update_background_controls_state()
+
+        # Sticker: animated clips composited into a corner of this mood's
+        # background. A mood is picked from the song's genre, so giving each mood
+        # its own stickers is what makes the sticker change with the genre. A
+        # mood can hold a whole pool; one entry is picked at random every time
+        # the song changes.
+        sticker_box = wx.StaticBoxSizer(wx.VERTICAL, self.panel, "Sticker")
+        sticker_panel = wx.Panel(self.panel)
+        self.StickerNameLabel = wx.StaticText(sticker_panel, -1, "")
+        self.ChooseStickerButton = wx.Button(sticker_panel, label="Add sticker...")
+        self.RemoveStickerButton = wx.Button(sticker_panel, label="Remove selected")
+        self.ClearStickerButton = wx.Button(sticker_panel, label="No sticker")
+        self.StickerUpButton = wx.Button(sticker_panel, label="Move up")
+        self.StickerDownButton = wx.Button(sticker_panel, label="Move down")
+        self.ChooseStickerButton.SetToolTip(
+            "An animated file (GIF or video) drawn on top of this mood's background.\n"
+            "Add several to build a pool; a new one is chosen at random each song.\n"
+            "Use a transparent GIF so the sticker does not show a box around it.")
+        self.RemoveStickerButton.SetToolTip("Remove the highlighted sticker from this mood's pool")
+        self.ClearStickerButton.SetToolTip("Remove every sticker from this mood")
+        self.StickerUpButton.SetToolTip("Move the highlighted sticker one position up (matters for 'In list order' picking)")
+        self.StickerDownButton.SetToolTip("Move the highlighted sticker one position down (matters for 'In list order' picking)")
+        self.ChooseStickerButton.Bind(wx.EVT_BUTTON, self.OnChooseSticker)
+        self.RemoveStickerButton.Bind(wx.EVT_BUTTON, self.OnRemovePoolSticker)
+        self.ClearStickerButton.Bind(wx.EVT_BUTTON, self.OnClearSticker)
+        self.StickerUpButton.Bind(wx.EVT_BUTTON, self.OnMovePoolStickerUp)
+        self.StickerDownButton.Bind(wx.EVT_BUTTON, self.OnMovePoolStickerDown)
+        self.StickerPoolList = wx.ListBox(sticker_panel, style=wx.LB_SINGLE)
+        self.StickerPoolList.SetToolTip("Stickers in this mood's pool; one is picked at random per song")
+        self.StickerPoolList.Bind(wx.EVT_LISTBOX, self.OnPoolSelectionChanged)
+
+        # How the pool chooses its entry: random per song (the classic
+        # behaviour), walking the list in order, or always keeping the first.
+        self.StickerPickChoice = normalizeMacControlHeight(wx.ComboBox(
+            sticker_panel,
+            choices=[STICKER_PICK_MODE_LABELS[mode] for mode in STICKER_PICK_MODES],
+            style=wx.CB_READONLY))
+        self.StickerPickChoice.SetToolTip(
+            "How this mood picks from its sticker pool when the song changes.\n"
+            "Only relevant when the pool holds more than one sticker.")
+        self.StickerPickChoice.Bind(wx.EVT_COMBOBOX, self.OnStickerPickChanged)
+
+        self.StickerCornerChoice = normalizeMacControlHeight(wx.ComboBox(
+            sticker_panel, choices=STICKER_CORNER_LABELS, style=wx.CB_READONLY))
+        self.StickerSizeSlider = wx.Slider(
+            sticker_panel, value=DEFAULT_STICKER_SIZE,
+            minValue=STICKER_SIZE_RANGE[0], maxValue=STICKER_SIZE_RANGE[1],
+            style=wx.SL_HORIZONTAL | wx.SL_LABELS)
+        self.StickerCornerChoice.SetToolTip("Which corner of the projection the sticker sits in")
+        self.StickerSizeSlider.SetToolTip("Sticker width as a percentage of the projection width")
+        self.StickerCornerChoice.Bind(wx.EVT_COMBOBOX, self.OnStickerPlacementChanged)
+        self.StickerSizeSlider.Bind(wx.EVT_SLIDER, self.OnStickerPlacementChanged)
+
+        # Exact position: X/Y as a percent of the projection, the same way text
+        # layout items are placed. When enabled it replaces the corner on each
+        # axis; the sticker's top-left corner is clamped to stay in the frame.
+        self.StickerExactCheck = wx.CheckBox(sticker_panel, label="Exact position:")
+        self.StickerExactCheck.SetToolTip(
+            "Place the sticker at an exact position instead of a corner.\n"
+            "X/Y are the sticker's top-left corner as a percent of the projection,\n"
+            "clamped so the sticker always stays fully inside the frame.")
+        self.StickerXSpin = wx.SpinCtrl(sticker_panel, value='0', min=0, max=100, initial=0, size=(64, -1))
+        self.StickerYSpin = wx.SpinCtrl(sticker_panel, value='0', min=0, max=100, initial=0, size=(64, -1))
+        self.StickerXSpin.SetToolTip("Horizontal position: percent of the projection width (0 = left)")
+        self.StickerYSpin.SetToolTip("Vertical position: percent of the projection height (0 = top)")
+        self.StickerExactCheck.Bind(wx.EVT_CHECKBOX, self.OnStickerExactToggled)
+        self.StickerXSpin.Bind(wx.EVT_SPINCTRL, self.OnStickerPlacementChanged)
+        self.StickerYSpin.Bind(wx.EVT_SPINCTRL, self.OnStickerPlacementChanged)
+
+        sticker_buttons_row = wx.BoxSizer(wx.HORIZONTAL)
+        sticker_buttons_row.Add(self.ChooseStickerButton, flag=wx.RIGHT | wx.ALIGN_CENTER_VERTICAL, border=10)
+        sticker_buttons_row.Add(self.RemoveStickerButton, flag=wx.RIGHT | wx.ALIGN_CENTER_VERTICAL, border=10)
+        sticker_buttons_row.Add(self.ClearStickerButton, flag=wx.RIGHT | wx.ALIGN_CENTER_VERTICAL, border=10)
+        sticker_buttons_row.Add(self.StickerUpButton, flag=wx.RIGHT | wx.ALIGN_CENTER_VERTICAL, border=10)
+        sticker_buttons_row.Add(self.StickerDownButton, flag=wx.RIGHT | wx.ALIGN_CENTER_VERTICAL, border=10)
+        sticker_buttons_row.Add(self.StickerNameLabel, proportion=1, flag=wx.ALIGN_CENTER_VERTICAL | wx.LEFT, border=10)
+
+        sticker_corner_row = wx.BoxSizer(wx.HORIZONTAL)
+        sticker_corner_row.Add(wx.StaticText(sticker_panel, -1, "Corner:"),
+                               flag=wx.RIGHT | wx.ALIGN_CENTER_VERTICAL, border=10)
+        sticker_corner_row.Add(self.StickerCornerChoice, flag=wx.ALIGN_CENTER_VERTICAL)
+
+        sticker_size_row = wx.BoxSizer(wx.HORIZONTAL)
+        sticker_size_row.Add(wx.StaticText(sticker_panel, -1, "Size:"),
+                             flag=wx.RIGHT | wx.ALIGN_CENTER_VERTICAL, border=10)
+        sticker_size_row.Add(self.StickerSizeSlider, proportion=1, flag=wx.ALIGN_CENTER_VERTICAL)
+
+        sticker_position_row = wx.BoxSizer(wx.HORIZONTAL)
+        sticker_position_row.Add(self.StickerExactCheck, flag=wx.RIGHT | wx.ALIGN_CENTER_VERTICAL, border=10)
+        sticker_position_row.Add(wx.StaticText(sticker_panel, -1, "X %:"),
+                                 flag=wx.RIGHT | wx.ALIGN_CENTER_VERTICAL, border=4)
+        sticker_position_row.Add(self.StickerXSpin, flag=wx.RIGHT | wx.ALIGN_CENTER_VERTICAL, border=10)
+        sticker_position_row.Add(wx.StaticText(sticker_panel, -1, "Y %:"),
+                                 flag=wx.RIGHT | wx.ALIGN_CENTER_VERTICAL, border=4)
+        sticker_position_row.Add(self.StickerYSpin, flag=wx.ALIGN_CENTER_VERTICAL)
+
+        sticker_sizer = wx.BoxSizer(wx.VERTICAL)
+        sticker_sizer.Add(sticker_buttons_row, flag=wx.EXPAND)
+        sticker_sizer.Add(self.StickerPoolList, flag=wx.EXPAND | wx.TOP, border=8)
+        sticker_sizer.SetItemMinSize(self.StickerPoolList, -1, 52)
+        sticker_pick_row = wx.BoxSizer(wx.HORIZONTAL)
+        sticker_pick_row.Add(wx.StaticText(sticker_panel, -1, "Pick:"),
+                             flag=wx.RIGHT | wx.ALIGN_CENTER_VERTICAL, border=10)
+        sticker_pick_row.Add(self.StickerPickChoice, flag=wx.ALIGN_CENTER_VERTICAL)
+        sticker_sizer.Add(sticker_pick_row, flag=wx.TOP, border=8)
+        sticker_sizer.Add(sticker_corner_row, flag=wx.TOP, border=8)
+        sticker_sizer.Add(sticker_size_row, flag=wx.EXPAND | wx.TOP, border=8)
+        sticker_sizer.Add(sticker_position_row, flag=wx.TOP, border=8)
+        sticker_panel.SetSizer(sticker_sizer)
+        sticker_box.Add(sticker_panel, flag=wx.EXPAND | wx.ALL, border=10)
+        self.vbox.Add(sticker_box, flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, border=10)
+
+        self._sync_sticker_controls_from_mood()
+        self._update_sticker_controls_state()
 
         # Layout controls
         self.LayoutSettings()
@@ -729,6 +891,11 @@ class MoodEditorPanel(wx.Panel):
             self.EditMood['Field2'] = self.IsIsNotField.GetValue()
             self.EditMood['Field3'] = self.OutputField.GetValue()
         self.EditMood['DisplayTimer'] = self.DisplayTimerField.GetValue()
+        # Sticker: commit whatever the controls show, so a mood that predates the
+        # pool still saves sensible values; the pool is the source of truth and
+        # the legacy single-'Sticker' key mirrors its first entry.
+        self._write_sticker_pool(self._sticker_pool_references())
+        self._store_sticker_placement()
         background_mode = self._get_selected_background_mode()
         self.EditMood['BackgroundMode'] = BACKGROUND_MODE_VALUES[background_mode]
         self.EditMood['Readability'] = int(self.ReadabilitySlider.GetValue())
@@ -766,21 +933,22 @@ class MoodEditorPanel(wx.Panel):
     #
     # Browse for background
     #
-    def _persist_background_selection(self, selected_path):
+    def _persist_background_selection(self, selected_path, asset_label='background'):
         # Returns a persisted background reference for the chosen file/folder, or
-        # None if the user cancelled or the import failed.
+        # None if the user cancelled or the import failed. Stickers go into the
+        # same managed library as backgrounds, only the wording differs.
         persisted_reference = to_persisted_background_reference(selected_path, 'moods')
         if persisted_reference is not None:
             return persisted_reference
 
         message = (
-            "Copy the selected background into Beam's managed background library?\n\n"
+            "Copy the selected %(asset)s into Beam's managed background library?\n\n"
             "Yes: import into ~/.beam/backgrounds/moods\n"
             "No: keep an unmanaged external path\n"
-            "Cancel: keep the current background"
-        )
+            "Cancel: keep the current %(asset)s"
+        ) % {'asset': asset_label}
         decision_dialog = wx.MessageDialog(
-            self, message, "Import background", wx.YES_NO | wx.CANCEL | wx.ICON_QUESTION)
+            self, message, "Import %s" % asset_label, wx.YES_NO | wx.CANCEL | wx.ICON_QUESTION)
         try:
             decision = decision_dialog.ShowModal()
         finally:
@@ -804,9 +972,10 @@ class MoodEditorPanel(wx.Panel):
     def OnBrowseImage(self, event):
         # "Single image" mode: pick one image file (no rotation).
         background_path = _get_background_picker_path(self.EditMood['Background'])
-        dialog_directory, dialog_file = os.path.split(background_path)
+        dialog_directory = _existing_picker_directory(background_path)
+        dialog_file = os.path.basename(background_path) if dialog_directory else ''
         open_dialog = wx.FileDialog(
-            self, "Choose background image for mood", dialog_directory, dialog_file,
+            self, "Choose background for mood", dialog_directory, dialog_file,
             BACKGROUND_FILE_WILDCARD, wx.FD_OPEN | wx.FD_FILE_MUST_EXIST)
         try:
             if open_dialog.ShowModal() != wx.ID_OK:
@@ -831,6 +1000,8 @@ class MoodEditorPanel(wx.Panel):
         dialog_directory = background_path
         if os.path.splitext(os.path.basename(background_path))[1].lower() in BACKGROUND_EXTENSIONS:
             dialog_directory = os.path.dirname(background_path)
+        if not os.path.isdir(dialog_directory):
+            dialog_directory = _existing_picker_directory(dialog_directory)
         open_dialog = wx.DirDialog(
             self, "Select background folder for mood", dialog_directory, wx.DD_DIR_MUST_EXIST)
         try:
@@ -860,6 +1031,215 @@ class MoodEditorPanel(wx.Panel):
         if self.mode == "Edit mood":
             beamSettings.markDirty()
         self._update_background_controls_state()
+        self._schedule_preview_refresh(immediate=True)
+
+    #
+    # Sticker
+    #
+    def _sticker_pool_references(self):
+        return mood_sticker_pool(self.EditMood)
+
+    def _write_sticker_pool(self, pool):
+        """Persist the pool; keep the legacy single-'Sticker' key in sync.
+
+        The pool lives in 'StickerPool'; 'Sticker' mirrors the first entry so
+        older code paths and hand-edited configs keep working.
+        """
+        seen = set()
+        unique_pool = []
+        for reference in pool:
+            reference = str(reference or '').strip()
+            if reference and reference not in seen:
+                seen.add(reference)
+                unique_pool.append(reference)
+        self.EditMood['StickerPool'] = unique_pool
+        self.EditMood['Sticker'] = unique_pool[0] if unique_pool else ''
+        # Revalidate the runtime pick right away: removing the sticker that is
+        # currently on screen must swap the display immediately, not on the
+        # next song change.
+        refresh_mood_sticker_pick(self.EditMood)
+
+    def _sticker_pool_entry_label(self, reference):
+        resolved = resolve_background_reference(reference)
+        if resolved['absolutePath'] and os.path.isfile(resolved['absolutePath']):
+            return os.path.basename(resolved['absolutePath'])
+        return "Missing file: %s" % reference
+
+    def _sticker_display_name(self):
+        pool = self._sticker_pool_references()
+        if not pool:
+            return "No sticker for this mood"
+        if len(pool) == 1:
+            return self._sticker_pool_entry_label(pool[0])
+        mode = STICKER_PICK_MODE_LABELS[sticker_pick_mode(self.EditMood)].lower()
+        return "%d stickers - %s" % (len(pool), mode)
+
+    def _sync_sticker_controls_from_mood(self):
+        corner = normalize_sticker_corner(self.EditMood.get('StickerCorner', DEFAULT_STICKER_CORNER))
+        try:
+            self.StickerCornerChoice.SetSelection(STICKER_CORNERS.index(corner))
+        except ValueError:
+            self.StickerCornerChoice.SetSelection(0)
+        mode = sticker_pick_mode(self.EditMood)
+        self.StickerPickChoice.SetSelection(STICKER_PICK_MODES.index(mode))
+        self.StickerSizeSlider.SetValue(
+            normalize_sticker_size(self.EditMood.get('StickerSize', DEFAULT_STICKER_SIZE)))
+        exact_x = normalize_sticker_percent(self.EditMood.get('StickerX', ''))
+        exact_y = normalize_sticker_percent(self.EditMood.get('StickerY', ''))
+        exact = exact_x is not None or exact_y is not None
+        self.StickerExactCheck.SetValue(exact)
+        self.StickerXSpin.SetValue(0 if exact_x is None else exact_x)
+        self.StickerYSpin.SetValue(0 if exact_y is None else exact_y)
+        pool = self._sticker_pool_references()
+        self.StickerPoolList.Set([self._sticker_pool_entry_label(reference) for reference in pool])
+
+    def _store_sticker_placement(self):
+        selection = self.StickerCornerChoice.GetSelection()
+        if 0 <= selection < len(STICKER_CORNERS):
+            self.EditMood['StickerCorner'] = STICKER_CORNERS[selection]
+        self.EditMood['StickerSize'] = int(self.StickerSizeSlider.GetValue())
+        if self.StickerExactCheck.GetValue():
+            self.EditMood['StickerX'] = int(self.StickerXSpin.GetValue())
+            self.EditMood['StickerY'] = int(self.StickerYSpin.GetValue())
+        else:
+            # Back to corner mode: blank values mean "no exact position" to
+            # normalize_sticker_percent, on every layer that reads them.
+            self.EditMood['StickerX'] = ''
+            self.EditMood['StickerY'] = ''
+
+    def _update_sticker_controls_state(self):
+        pool = self._sticker_pool_references()
+        has_sticker = bool(pool)
+        has_selection = has_sticker and self.StickerPoolList.GetSelection() != wx.NOT_FOUND
+        exact = self.StickerExactCheck.GetValue()
+        self.StickerNameLabel.SetLabel(self._sticker_display_name())
+        # Placement is meaningless without a sticker, and disabling it makes the
+        # "this mood has no sticker" state obvious at a glance. Exact position
+        # and corner are mutually exclusive per mood.
+        self.StickerExactCheck.Enable(has_sticker)
+        self.StickerSizeSlider.Enable(has_sticker)
+        # The pick mode only matters when the pool holds a real choice.
+        self.StickerPickChoice.Enable(len(pool) >= 2)
+        self.StickerCornerChoice.Enable(has_sticker and not exact)
+        self.StickerXSpin.Enable(has_sticker and exact)
+        self.StickerYSpin.Enable(has_sticker and exact)
+        self.RemoveStickerButton.Enable(has_selection)
+        self.ClearStickerButton.Enable(has_sticker)
+        # Reordering needs a selection and a neighbour to swap with.
+        index = self.StickerPoolList.GetSelection()
+        movable = has_selection and len(pool) >= 2
+        self.StickerUpButton.Enable(movable and index > 0)
+        self.StickerDownButton.Enable(movable and index < len(pool) - 1)
+        self.panel.Layout()
+
+    def OnChooseSticker(self, event):
+        pool = self._sticker_pool_references()
+        reference = pool[0] if pool else ''
+        current_path = resolve_background_reference(reference)['absolutePath'] if reference else ''
+        dialog_directory = _existing_picker_directory(current_path)
+        dialog_file = os.path.basename(current_path) if dialog_directory else ''
+        open_dialog = wx.FileDialog(
+            self, "Add sticker to mood", dialog_directory, dialog_file,
+            STICKER_FILE_WILDCARD, wx.FD_OPEN | wx.FD_FILE_MUST_EXIST | wx.FD_MULTIPLE)
+        try:
+            if open_dialog.ShowModal() != wx.ID_OK:
+                return
+            # Multi-select: every chosen file joins the pool in one go.
+            # _write_sticker_pool deduplicates, so re-adding an existing
+            # sticker is a no-op rather than a duplicate entry.
+            added_any = False
+            for selected_path in open_dialog.GetPaths():
+                persisted_reference = self._persist_background_selection(selected_path, 'sticker')
+                if persisted_reference is None:
+                    continue
+                pool = self._sticker_pool_references()
+                self._write_sticker_pool(pool + [persisted_reference])
+                added_any = True
+            if not added_any:
+                return
+            if not str(self.EditMood.get('StickerCorner', '') or '').strip():
+                self.EditMood['StickerCorner'] = DEFAULT_STICKER_CORNER
+            if not str(self.EditMood.get('StickerSize', '') or '').strip():
+                self.EditMood['StickerSize'] = DEFAULT_STICKER_SIZE
+            self._store_sticker_placement()
+            if self.mode == "Edit mood":
+                beamSettings.markDirty()
+            self._sync_sticker_controls_from_mood()
+            self.StickerPoolList.SetSelection(self.StickerPoolList.GetCount() - 1)
+            self._update_sticker_controls_state()
+            self._schedule_preview_refresh(immediate=True)
+        finally:
+            open_dialog.Destroy()
+
+    def OnPoolSelectionChanged(self, event):
+        self._update_sticker_controls_state()
+
+    def _move_pool_sticker(self, offset):
+        """Swap the highlighted pool entry with its neighbour, keep it selected."""
+        index = self.StickerPoolList.GetSelection()
+        pool = self._sticker_pool_references()
+        new_index = index + offset
+        if index == wx.NOT_FOUND or not 0 <= new_index < len(pool):
+            return
+        pool[index], pool[new_index] = pool[new_index], pool[index]
+        self._write_sticker_pool(pool)
+        if self.mode == "Edit mood":
+            beamSettings.markDirty()
+        self._sync_sticker_controls_from_mood()
+        self.StickerPoolList.SetSelection(new_index)
+        self._update_sticker_controls_state()
+        self._schedule_preview_refresh(immediate=True)
+
+    def OnMovePoolStickerUp(self, event):
+        self._move_pool_sticker(-1)
+
+    def OnMovePoolStickerDown(self, event):
+        self._move_pool_sticker(1)
+
+    def OnRemovePoolSticker(self, event):
+        index = self.StickerPoolList.GetSelection()
+        pool = self._sticker_pool_references()
+        if index == wx.NOT_FOUND or not 0 <= index < len(pool):
+            return
+        del pool[index]
+        self._write_sticker_pool(pool)
+        if self.mode == "Edit mood":
+            beamSettings.markDirty()
+        self._sync_sticker_controls_from_mood()
+        if self.StickerPoolList.GetCount():
+            self.StickerPoolList.SetSelection(min(index, self.StickerPoolList.GetCount() - 1))
+        self._update_sticker_controls_state()
+        self._schedule_preview_refresh(immediate=True)
+
+    def OnClearSticker(self, event):
+        self._write_sticker_pool([])
+        if self.mode == "Edit mood":
+            beamSettings.markDirty()
+        self._sync_sticker_controls_from_mood()
+        self._update_sticker_controls_state()
+        self._schedule_preview_refresh(immediate=True)
+
+    def OnStickerPlacementChanged(self, event):
+        self._store_sticker_placement()
+        if self.mode == "Edit mood":
+            beamSettings.markDirty()
+        self._schedule_preview_refresh(immediate=True)
+
+    def OnStickerPickChanged(self, event):
+        selection = self.StickerPickChoice.GetSelection()
+        if 0 <= selection < len(STICKER_PICK_MODES):
+            self.EditMood['StickerPickMode'] = STICKER_PICK_MODES[selection]
+            self.StickerNameLabel.SetLabel(self._sticker_display_name())
+            if self.mode == "Edit mood":
+                beamSettings.markDirty()
+
+    def OnStickerExactToggled(self, event):
+        # Toggling switches between corner mode and exact X/Y mode: swap the
+        # enabled controls first so the state readouts match, then commit.
+        self._update_sticker_controls_state()
+        self._store_sticker_placement()
+        if self.mode == "Edit mood":
+            beamSettings.markDirty()
         self._schedule_preview_refresh(immediate=True)
 
     def OnSelectU1DMXcolour(self, event):

@@ -30,7 +30,12 @@ import os
 import time
 from copy import deepcopy
 
-from bin.backgroundassets import resolve_background_reference
+from bin.backgroundassets import (
+    BACKGROUND_EXTENSIONS,
+    mood_sticker_pool,
+    resolve_background_reference,
+    rotate_mood_sticker,
+)
 from bin.beamsettings import beamSettings
 from bin.beamutils import formatMemoryUsageMb, getProcessMemoryUsageBytes
 from bin.nowplayingdata import NowPlayingData
@@ -43,7 +48,7 @@ from random import randint
 
 class DisplayData():
 
-    _background_extensions = ('.jpg', '.jpeg', '.png')
+    _background_extensions = BACKGROUND_EXTENSIONS
 
     # Text legibility matters more than a slow cross-fade. The foreground text
     # reaches full opacity once the background fade is this far along, so the
@@ -132,6 +137,11 @@ class DisplayData():
         self.blackoutEnabled = False
         self.tempMessageText = None
         self.tempMessageUntil = None
+
+        # Identity of the song that was current when the sticker pool was last
+        # rotated, so a new song (not a pause/resume blip) triggers the
+        # per-song sticker change.
+        self._stickerSongIdentity = None
 
         ########################## END OF INITIALIZATION #########################
 
@@ -624,6 +634,8 @@ class DisplayData():
         self.currentCoverArt = self.nowPlayingData.currentCoverArt
         self.currentPlaybackStatus = self.nowPlayingData.StatusMessage
 
+        self._rotate_sticker_for_song_change()
+
         self.previousMoodName = deepcopy(self.currentMoodName)
         self.currentMoodName = self.nowPlayingData.CurrentMoodName
         self.currentDisplaySettings = self.nowPlayingData.DisplaySettings
@@ -662,6 +674,42 @@ class DisplayData():
             self._show_settings_edit()
         else:
             self.startTransition('SongChange', previous_text)
+
+    def _rotate_sticker_for_song_change(self):
+        """Rotate the active mood's sticker pool on a song change.
+
+        Triggered by every processed playlist refresh; the identity check keeps
+        pause/resume and other status-only changes from burning pool picks, so
+        the sticker really only changes when a new song starts.
+        """
+        try:
+            playlist = getattr(self.nowPlayingData, 'currentPlaylist', None) or []
+            song_identity = None
+            if playlist:
+                song = playlist[0]
+                song_identity = (str(getattr(song, 'Title', '')), str(getattr(song, 'Artist', '')))
+
+            if song_identity is None:
+                # Nothing is playing (stopped, or a player that empties the
+                # playlist while paused). Forget nothing and burn nothing:
+                # resuming the same song must not count as a new song.
+                return
+            if song_identity == self._stickerSongIdentity:
+                return
+
+            mood = getattr(self.nowPlayingData, 'currentMood', None)
+            if not isinstance(mood, dict) or not mood_sticker_pool(mood):
+                # The on-screen mood carries no sticker pool right now (Default
+                # mood, a genre that matches no mood, or a transient state while
+                # the player settles after a manual skip). Consume nothing: the
+                # identity stays pending, so the mood that does match this song
+                # still rotates its pool instead of showing a stale sticker.
+                return
+
+            self._stickerSongIdentity = song_identity
+            rotate_mood_sticker(mood)
+        except Exception:
+            logging.error("Sticker pool rotation failed", exc_info=True)
 
     def _show_settings_edit(self):
         # An edit (or a profile switch) that keeps the mood: show it at once.

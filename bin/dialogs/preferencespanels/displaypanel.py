@@ -25,12 +25,14 @@
 #
 # This Python file uses the following encoding: utf-8
 import logging
+import os
 from collections import OrderedDict
 
 import numpy as np
 import wx
 import wx.html
 
+from bin.backgroundassets import is_animated_background_file, resolve_mood_sticker
 from bin.beamsettings import beamSettings
 from bin.beamutils import formatMemoryUsageMb, getProcessMemoryUsageBytes
 from bin.core.images import cover_art_corner_radius, cover_art_feather_amount, rounded_corner_alpha
@@ -38,6 +40,11 @@ from bin.core.render_model import FALLBACK_FONT_FACE, build_render_frame, readab
 from bin.mutagenutils import readCoverArt
 from bin.ui.wx.fonts import font_style, font_weight
 from bin.ui.wx.images import cover_art_to_image, load_bitmap_cached
+from bin.ui.wx.videobackground import VideoBackgroundPlayer
+
+# Poll faster than any sane clip frame rate and repaint only when the decoder has
+# actually published a new frame, so a slow clip is not repainted needlessly.
+VIDEO_FRAME_POLL_MS = 20
 
 
 #
@@ -82,6 +89,12 @@ class DisplayPanel(wx.Panel):
         self._background_bitmap_cache = OrderedDict()
         self._cover_art_bitmap_cache = OrderedDict()
         self._font_cache = {}
+        # Video backgrounds: one decoder per panel, replaced when the clip or the
+        # panel size changes, driven by a poll timer that repaints on new frames.
+        self._video_background_player = None
+        self._video_background_failed_key = None
+        self._video_refresh_timer = None
+        self._last_video_frame_counter = -1
         self.SetBackgroundColour(wx.BLACK)
         self.Bind(wx.EVT_SIZE, self.OnSize)
         self.Bind(wx.EVT_PAINT, self.OnPaint)
@@ -116,6 +129,7 @@ class DisplayPanel(wx.Panel):
             event.Skip()
             return
 
+        self._release_video_background_player()
         if self._background_bitmap_cache:
             self._log_background_debug(
                 "DisplayPanel background cache cleared on destroy: entries=%d memory=%s",
@@ -128,11 +142,21 @@ class DisplayPanel(wx.Panel):
 
     def OnPaint(self, event):
         pdc = wx.BufferedPaintDC(self)
+
+        # A video background frame is blitted straight onto the raw paint DC,
+        # before the GCDC wrapper below is created: a fullscreen bitmap through
+        # wx.GCDC measures ~76 ms per frame against ~2 ms on a raw DC, which on
+        # its own would cap the projected animation near 13 fps.
+        cliWidth, cliHeight = self.GetClientSize()
+        video_painted = False
+        if cliWidth and cliHeight and not self.displayData.isBlackoutActive():
+            video_painted = self._paint_video_background_frame(pdc, cliWidth, cliHeight)
+
         try:
             dc = wx.GCDC(pdc)
         except:
             dc = pdc
-        self.Draw(dc)
+        self.Draw(dc, video_painted)
 
     def reloadFromSettings(self):
         self._refresh_display_tweaks()
@@ -328,10 +352,17 @@ class DisplayPanel(wx.Panel):
         y_position = int((cliHeight - resized_height) / 2)
         dc.DrawBitmap(bitmap, x_position, y_position, True)
 
-    def _draw_background(self, dc, frame):
+    def _draw_background(self, dc, frame, background_already_painted=False):
         cliWidth, cliHeight = frame.width, frame.height
         drawn = False
         for layer in frame.background:
+            if background_already_painted and layer.name == 'base':
+                # The base was already blitted onto the raw paint DC by
+                # _paint_video_background_frame: either a decoded video frame,
+                # or a still background with the mood's sticker composited onto
+                # it. Drawing the still image over it would hide the sticker.
+                drawn = True
+                continue
             if layer.kind == 'color':
                 if layer.clear_first:
                     self._clear_to_black(dc)
@@ -375,6 +406,208 @@ class DisplayPanel(wx.Panel):
             self._fill_background_colour(dc, wx.Colour(0, 0, 0, dim_alpha), cliWidth, cliHeight)
 
         self.displayData.triggerResizeBackground = False
+
+########################################################
+# Draw video background
+########################################################
+    def _get_runtime_background_layers(self):
+        background_layers = getattr(self.displayData, 'backgroundLayers', None) or {}
+        return background_layers.get('base') or {}, background_layers.get('overlay') or {}
+
+    def _get_layer_draw_path(self, layer):
+        if str(layer.get('kind', '')).lower() == 'color':
+            return ''
+        current_path = layer.get('currentPath', '')
+        if current_path:
+            return current_path
+        source_path = layer.get('sourcePath', '')
+        if not source_path:
+            return ''
+        rotate_mode = str(layer.get('rotate', 'no')).lower()
+        return self.displayData._resolve_background_path(
+            source_path, prefer_random=rotate_mode == 'random') or ''
+
+    def _paint_video_background_frame(self, dc, cliWidth, cliHeight):
+        # Paints a video base layer onto the raw paint DC. Returns True when this
+        # method owns the panel background, meaning the caller must not clear the
+        # DC afterwards.
+        base_layer, _ = self._get_runtime_background_layers()
+        base_is_color = str(base_layer.get('kind', '')).lower() == 'color'
+        video_path = self._get_layer_draw_path(base_layer)
+        base_is_animated = (not base_is_color) and is_animated_background_file(video_path)
+
+        if base_is_color or not base_is_animated:
+            # The mood may also carry a sticker, which is what makes the sticker
+            # follow the genre: the mood is already chosen from the genre, so
+            # whatever Moods assigns per genre is what shows up here. The sticker
+            # takes over the background only while the mood's own background is a
+            # still image or a colour - both are composited inside the single
+            # ffmpeg pipeline, so there is still exactly one decoder.
+            sticker = self._resolve_active_sticker()
+            if sticker is not None:
+                return self._paint_sticker_background_frame(
+                    dc, cliWidth, cliHeight, sticker, base_layer, base_is_color, video_path)
+
+            # The common image/colour case: make sure a decoder left over from a
+            # previous mood is not still running.
+            self._release_video_background_player()
+            return False
+
+        # Animated base layer. A sticker is composited onto the moving
+        # background by the same single ffmpeg pipeline: it decodes BOTH clips
+        # and hands back one full-size frame stream, exactly like a plain video
+        # background. If the sticker cannot be decoded (no ffmpeg, unreadable
+        # clip) the background video simply plays alone.
+        sticker = self._resolve_active_sticker()
+        if sticker is not None:
+            player = self._get_video_background_player(
+                sticker['path'],
+                (cliWidth, cliHeight),
+                sticker=sticker,
+                background={'kind': 'image', 'path': video_path},
+            )
+            if player is not None:
+                self._start_video_refresh_timer()
+                bitmap = player.get_latest_bitmap()
+                if bitmap is None:
+                    # First composited frame has not landed yet. Keep the
+                    # canvas black instead of flashing the still-image path,
+                    # same as a plain video background warms up.
+                    self._fill_panel_black(dc)
+                    return True
+                dc.DrawBitmap(bitmap, 0, 0, False)
+                return True
+            # Sticker unusable - fall through and let the background play alone.
+
+        player = self._get_video_background_player(video_path, (cliWidth, cliHeight))
+        if player is None:
+            self._fill_panel_black(dc)
+            return True
+
+        # Drive repaints while a video owns the background, even before the first
+        # frame has been decoded.
+        self._start_video_refresh_timer()
+
+        bitmap = player.get_latest_bitmap()
+        if bitmap is None:
+            self._fill_panel_black(dc)
+            return True
+
+        dc.DrawBitmap(bitmap, 0, 0, False)
+        return True
+
+    def _resolve_active_sticker(self):
+        # Read straight off the mood currently on screen. Nothing has to be
+        # threaded through the data layer, so it cannot drift out of sync with
+        # the mood that is actually being displayed.
+        now_playing_data = getattr(self.displayData, 'nowPlayingData', None)
+        mood = getattr(now_playing_data, 'currentMood', None)
+        return resolve_mood_sticker(mood)
+
+    def _sticker_background_spec(self, base_layer, base_is_color, video_path):
+        # What the sticker is composited onto. Anything unusable collapses to a
+        # black canvas rather than dropping the sticker entirely.
+        if base_is_color:
+            color_value = str(base_layer.get('colorValue', '') or '').strip().lstrip('#')
+            if len(color_value) in (6, 8):
+                return {'kind': 'color', 'colour': '0x%s' % color_value[:6].upper()}
+            return {'kind': 'color', 'colour': ''}
+        if video_path and os.path.isfile(video_path):
+            return {'kind': 'image', 'path': video_path}
+        return {'kind': 'color', 'colour': ''}
+
+    def _paint_sticker_background_frame(self, dc, cliWidth, cliHeight, sticker,
+                                        base_layer, base_is_color, video_path):
+        # The decoder composites sticker and background itself and still hands
+        # back one full-size frame per tick, so the paint below is the same 1:1
+        # blit a plain video background uses.
+        player = self._get_video_background_player(
+            sticker['path'],
+            (cliWidth, cliHeight),
+            sticker=sticker,
+            background=self._sticker_background_spec(base_layer, base_is_color, video_path),
+        )
+        if player is None:
+            # ffmpeg is missing or the sticker cannot be decoded. Hand the
+            # background back to the normal painter so the mood still shows, just
+            # without a sticker, rather than leaving a black panel.
+            return False
+
+        self._start_video_refresh_timer()
+
+        bitmap = player.get_latest_bitmap()
+        if bitmap is None:
+            # First composited frame has not landed yet. Same hand-back as above,
+            # so the panel never flashes black while the decoder warms up; the
+            # poll timer repaints the moment a frame exists.
+            return False
+
+        dc.DrawBitmap(bitmap, 0, 0, False)
+        return True
+
+    def _fill_panel_black(self, dc):
+        dc.SetBackground(wx.Brush(wx.BLACK))
+        dc.Clear()
+
+    def _get_video_background_player(self, video_path, frame_size, sticker=None, background=None):
+        frame_size = (int(frame_size[0]), int(frame_size[1]))
+        composition_key = VideoBackgroundPlayer.build_composition_key(sticker, background)
+
+        current_player = self._video_background_player
+        if current_player is not None and current_player.matches(video_path, frame_size, composition_key):
+            return current_player
+
+        # A video ffmpeg cannot open (or a missing ffmpeg) must not be retried on
+        # every single repaint, so remember the failed combination. The
+        # composition is part of the key: a mood change to a different sticker
+        # has to be allowed to retry.
+        attempt_key = (video_path, frame_size, composition_key)
+        if self._video_background_failed_key == attempt_key:
+            return None
+
+        self._release_video_background_player()
+        player = VideoBackgroundPlayer(video_path, frame_size, sticker=sticker, background=background)
+        if not player.is_usable():
+            logging.warning("Video background not started for '%s': %s",
+                            video_path, player.error)
+            self._video_background_failed_key = attempt_key
+            return None
+
+        self._video_background_failed_key = None
+        self._video_background_player = player
+        self._last_video_frame_counter = -1
+        return player
+
+    def _release_video_background_player(self):
+        self._stop_video_refresh_timer()
+        player = self._video_background_player
+        self._video_background_player = None
+        self._last_video_frame_counter = -1
+        if player is not None:
+            player.stop()
+
+    def _start_video_refresh_timer(self):
+        if self._video_refresh_timer is None:
+            self._video_refresh_timer = wx.Timer(self)
+            self.Bind(wx.EVT_TIMER, self.OnVideoRefreshTick, self._video_refresh_timer)
+        if not self._video_refresh_timer.IsRunning():
+            self._video_refresh_timer.Start(VIDEO_FRAME_POLL_MS)
+
+    def _stop_video_refresh_timer(self):
+        if self._video_refresh_timer is not None and self._video_refresh_timer.IsRunning():
+            self._video_refresh_timer.Stop()
+
+    def OnVideoRefreshTick(self, event):
+        player = self._video_background_player
+        if player is None:
+            return
+
+        frame_counter = player.get_frame_counter()
+        if frame_counter == self._last_video_frame_counter:
+            return
+
+        self._last_video_frame_counter = frame_counter
+        self.Refresh(False)
 
 ########################################################
 # DRAW TEXT & CoverArt
@@ -528,26 +761,29 @@ class DisplayPanel(wx.Panel):
 ########################################################
 # DRAW
 ########################################################
-    def Draw(self, dc):
+    def Draw(self, dc, background_already_painted=False):
         cliWidth, cliHeight = self.GetClientSize()
         if not cliWidth or not cliHeight:
             return
         # GCDC.Clear() defaults to a white brush; force black so partially
-        # transparent fades (Fade directly) reveal black, not white.
-        self._clear_to_black(dc)
+        # transparent fades (Fade directly) reveal black, not white. A video
+        # background frame was already blitted onto the underlying raw DC, and
+        # clearing here would wipe it.
+        if not background_already_painted:
+            self._clear_to_black(dc)
 
         cover_image = self._get_cover_art_image()
         cover_art_size = (cover_image.GetWidth(), cover_image.GetHeight()) if cover_image else None
         frame = build_render_frame(self.displayData, cliWidth, cliHeight,
                                    self._make_measure(dc), cover_art_size)
-        self.drawFrame(dc, frame, cover_image)
+        self.drawFrame(dc, frame, cover_image, background_already_painted)
 
-    def drawFrame(self, dc, frame, cover_image=None):
+    def drawFrame(self, dc, frame, cover_image=None, background_already_painted=False):
         # Draws a RenderFrame; all layout decisions were made by the core.
         if frame.blackout:
             self._draw_black_screen(dc, frame.width, frame.height)
         else:
-            self._draw_background(dc, frame)
+            self._draw_background(dc, frame, background_already_painted)
             for placement in frame.cover_art:
                 self._draw_cover_art(dc, placement, cover_image)
             for positioned_text in frame.texts:
