@@ -28,6 +28,7 @@
 import wx, os
 import logging
 import numpy
+import re
 from copy import deepcopy
 from bin.ui.wx.windowutils import normalizeMacControlHeight
 from bin.dialogs.editartistbackgrounddialog import ArtistBackgroundEditorPanel, create_default_artist_background_mapping
@@ -99,11 +100,14 @@ class MoodsPanel(wx.Panel):
         ################
         self.AddMoodButton    = wx.Button(moodsTab, label="Add")
         self.DelMoodButton    = wx.Button(moodsTab, label="Delete")
+        self.DuplicateMoodButton = wx.Button(moodsTab, label="Duplicate")
         self.AddMoodButton.Bind(wx.EVT_BUTTON, self.OnAddMood)
         self.DelMoodButton.Bind(wx.EVT_BUTTON, self.OnDelMood)
+        self.DuplicateMoodButton.Bind(wx.EVT_BUTTON, self.OnDuplicateMood)
         sizerbuttons    = wx.BoxSizer(wx.HORIZONTAL)
         sizerbuttons.Add(self.AddMoodButton, flag=wx.RIGHT | wx.TOP, border=10)
         sizerbuttons.Add(self.DelMoodButton, flag=wx.RIGHT | wx.TOP, border=10)
+        sizerbuttons.Add(self.DuplicateMoodButton, flag=wx.RIGHT | wx.TOP, border=10)
 
         moodsTabSizer = wx.BoxSizer(wx.VERTICAL)
         moodsTabSizer.Add(moodsDescription, flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, border=10)
@@ -413,6 +417,41 @@ class MoodsPanel(wx.Panel):
                 # points to self.BeamSettings.getMoods()[x]
             # List all configured moods
             self.BuildMoodList()
+
+    def OnDuplicateMood(self, event):
+        # Copy the selected mood (background, sticker pool, layout, rules
+        # values) as a new entry right below the original. The copy starts
+        # INACTIVE so it cannot compete with the original for matching songs
+        # until the user has tuned it and checks its box.
+        RowSelected = self.MoodList.GetSelection()
+        if RowSelected < 0:
+            return
+        # Commit whatever the open editor holds before the list shifts.
+        self._close_editor()
+
+        moods = self.BeamSettings.getMoods()
+        sourceMood = moods[RowSelected]
+
+        existingNames = [str(mood.get('Name', '')) for mood in moods]
+        baseName = str(sourceMood.get('Name', '')).strip() or 'Mood'
+        # Duplicating a copy keeps names tidy: 'X copy' duplicates to
+        # 'X copy 2', never 'X copy copy'.
+        stem = re.sub(r' copy( \d+)?$', '', baseName)
+        newName = stem + ' copy'
+        suffix = 2
+        while newName in existingNames:
+            newName = '%s copy %d' % (stem, suffix)
+            suffix += 1
+
+        moodCopy = deepcopy(sourceMood)
+        moodCopy['Name'] = newName
+        moodCopy['Active'] = 'no'
+        moods.insert(RowSelected + 1, moodCopy)
+
+        self.BeamSettings.markDirty()
+        self.BuildMoodList()
+        self._open_mood_editor(RowSelected + 1)
+        self.applyCommittedSettings()
 
     def OnAddArtistBackground(self, event):
         self._close_editor()
