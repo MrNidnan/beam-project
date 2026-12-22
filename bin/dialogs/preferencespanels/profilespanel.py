@@ -21,7 +21,7 @@ class ProfilesPanel(wx.Panel):
         description = wx.StaticText(
             self,
             wx.ID_ANY,
-            "Profiles store the full Beam configuration. Create a named profile or switch the active profile. Dirty settings are saved automatically when you switch or exit Beam.",
+            "Profiles store the full Beam configuration. Create a named profile, duplicate an existing one, or switch the active profile. Dirty settings are saved automatically when you switch or exit Beam.",
         )
         description.Wrap(380)
 
@@ -32,17 +32,20 @@ class ProfilesPanel(wx.Panel):
 
         self.SwitchButton = wx.Button(self, label="Switch")
         self.CreateButton = wx.Button(self, label="Create")
+        self.DuplicateButton = wx.Button(self, label="Duplicate")
         self.RenameButton = wx.Button(self, label="Rename")
         self.DeleteButton = wx.Button(self, label="Delete")
 
         self.SwitchButton.Bind(wx.EVT_BUTTON, self.OnSwitchProfile)
         self.CreateButton.Bind(wx.EVT_BUTTON, self.OnCreateProfile)
+        self.DuplicateButton.Bind(wx.EVT_BUTTON, self.OnDuplicateProfile)
         self.RenameButton.Bind(wx.EVT_BUTTON, self.OnRenameProfile)
         self.DeleteButton.Bind(wx.EVT_BUTTON, self.OnDeleteProfile)
 
         buttons = wx.BoxSizer(wx.HORIZONTAL)
         buttons.Add(self.SwitchButton, flag=wx.RIGHT | wx.TOP, border=10)
         buttons.Add(self.CreateButton, flag=wx.RIGHT | wx.TOP, border=10)
+        buttons.Add(self.DuplicateButton, flag=wx.RIGHT | wx.TOP, border=10)
         buttons.Add(self.RenameButton, flag=wx.RIGHT | wx.TOP, border=10)
         buttons.Add(self.DeleteButton, flag=wx.RIGHT | wx.TOP, border=10)
 
@@ -116,6 +119,10 @@ class ProfilesPanel(wx.Panel):
         isLocked = hasSelection and selectedProfile.get('Locked')
 
         self.SwitchButton.Enable(hasSelection and not isActive)
+        self.CreateButton.Enable(True)
+        # Duplicating a locked profile is allowed: the COPY is a new unlocked
+        # profile and the original stays untouched.
+        self.DuplicateButton.Enable(hasSelection)
         self.RenameButton.Enable(hasSelection and not isLocked)
         self.DeleteButton.Enable(hasSelection and not isLocked)
 
@@ -185,6 +192,32 @@ class ProfilesPanel(wx.Panel):
         try:
             self.BeamSettings.createProfile(profileName)
             self.refreshAfterProfileChange()
+        except Exception as exc:
+            logging.error(exc, exc_info=True)
+            self.showError(str(exc))
+
+    def OnDuplicateProfile(self, event):
+        selectedProfile = self.getSelectedProfile()
+        if selectedProfile is None:
+            return
+
+        suggestedName = str(selectedProfile.get('Name', '')).strip() + ' copy'
+        dialog = wx.TextEntryDialog(self, 'Profile name', 'Duplicate profile', value=suggestedName)
+        result = dialog.ShowModal()
+        profileName = dialog.GetValue()
+        dialog.Destroy()
+
+        if result != wx.ID_OK:
+            return
+
+        try:
+            newProfile = self.BeamSettings.duplicateProfile(selectedProfile.get('Id'), profileName)
+            self.reloadFromSettings()
+            # Select the duplicate in the list so the user sees it was created.
+            newProfileId = newProfile.get('Id', '')
+            if newProfileId in self.profileIds:
+                self.ProfileList.SetSelection(self.profileIds.index(newProfileId))
+                self.updateButtonStates()
         except Exception as exc:
             logging.error(exc, exc_info=True)
             self.showError(str(exc))

@@ -345,6 +345,46 @@ class ProfileSettingsStore:
         self.saveProfiles()
         return deepcopy(profile), profile_config_data, default_config_data
 
+    def duplicateProfile(self, source_profile_id, new_name, config_data=None):
+        """Create a new profile as a copy of an existing one.
+
+        The copy never becomes active: the user stays on the profile they are
+        on and can switch to the duplicate explicitly. When the source is the
+        ACTIVE profile and ``config_data`` is given, the copy captures the
+        current in-memory settings (including unsaved changes); otherwise the
+        source profile's persisted file is copied.
+
+        Returns the new manifest entry.
+        """
+        source_profile = self._get_profile_by_id(source_profile_id)
+        if source_profile is None:
+            raise KeyError("Unknown profile id '%s'" % source_profile_id)
+
+        profile_name = str(new_name).strip()
+        if profile_name == '':
+            raise ValueError('Profile name cannot be empty')
+
+        if source_profile_id == self._active_profile_id and config_data is not None:
+            profile_config_data = deepcopy(config_data)
+        else:
+            profile_config_data = self._load_profile_config_data(source_profile_id)
+
+        profile_id = self._slugify_profile_name(profile_name)
+        profile = {
+            'Id': profile_id,
+            'Name': profile_name,
+            'File': os.path.join('profiles', profile_id + '.json'),
+            'Locked': False,
+            'Persisted': True,
+        }
+        self._profiles_manifest['Profiles'].append(profile)
+        self._dump_config_data(self._get_profile_path(profile), profile_config_data)
+        source_snapshot = self.loadProfileSnapshot(source_profile_id)
+        if source_snapshot is not None:
+            self.saveProfileSnapshot(profile_id, source_snapshot)
+        self.saveProfiles()
+        return deepcopy(profile)
+
     def renameProfile(self, profile_id, new_name):
         profile = self._get_profile_by_id(profile_id)
         if profile is None:

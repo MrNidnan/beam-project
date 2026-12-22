@@ -5,12 +5,18 @@ import os
 
 import wx
 
-from bin.backgroundassets import import_background_asset, resolve_background_reference, to_persisted_background_reference
+from bin.backgroundassets import BACKGROUND_EXTENSIONS, import_background_asset, resolve_background_reference, to_persisted_background_reference
 from bin.beamsettings import beamSettings
 
 
-BACKGROUND_FILE_WILDCARD = "Image files(*.png,*.jpg)|*.png;*.jpg"
-BACKGROUND_EXTENSIONS = ('.jpg', '.jpeg', '.png')
+BACKGROUND_FILE_WILDCARD = (
+    # "All supported" first, so GIF / video files are selectable without
+    # switching the filter dropdown (see editmooddialog.py).
+    "All supported backgrounds(*.png,*.jpg,*.jpeg,*.gif,*.mp4,*.mov,*.m4v,*.webm)"
+    "|*.png;*.jpg;*.jpeg;*.gif;*.mp4;*.mov;*.m4v;*.webm"
+    "|Image files(*.png,*.jpg,*.jpeg)|*.png;*.jpg;*.jpeg"
+    "|Animated files(*.gif,*.mp4,*.mov,*.m4v,*.webm)|*.gif;*.mp4;*.mov;*.m4v;*.webm"
+)
 MAPPING_FIELDS = ["%AlbumArtist", "%Artist", "%Performer", "%Genre", "%Comment", "%Composer", "%Year", "%Album", "%Title"]
 MAPPING_OPERATORS = ["is", "is not", "contains"]
 MAPPING_MODES = ["blend", "replace", "off"]

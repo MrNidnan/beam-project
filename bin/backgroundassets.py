@@ -4,17 +4,46 @@
 import filecmp
 import logging
 import os
+import random
 import shutil
 
 from bin.beamutils import getBeamConfigPath, getBeamHomePath, getBeamResourcesPath
 
 
-BACKGROUND_EXTENSIONS = ('.jpg', '.jpeg', '.png')
+IMAGE_BACKGROUND_EXTENSIONS = ('.jpg', '.jpeg', '.png')
+# Animated backgrounds are decoded by bin/ui/wx/videobackground.py. They are accepted
+# anywhere an image background is, because an animated clip is just another
+# single-file background as far as the asset layer is concerned. GIF belongs
+# here rather than with the still images because an animated GIF has to be
+# decoded frame by frame; a one-frame GIF is harmless on the same path.
+ANIMATED_BACKGROUND_EXTENSIONS = ('.mp4', '.mov', '.m4v', '.webm', '.gif')
+BACKGROUND_EXTENSIONS = IMAGE_BACKGROUND_EXTENSIONS + ANIMATED_BACKGROUND_EXTENSIONS
 ASSET_PREFIX = 'asset:'
 COLOR_PREFIX = 'color:'
 ASSET_SCOPE_BUILTIN = 'builtin'
 ASSET_SCOPE_USER = 'user'
 ASSET_SCOPE_EXTERNAL = 'external'
+
+# A mood can carry one "sticker": an animated clip composited into a corner of
+# the mood's own background, so it changes with the mood (and therefore with the
+# genre the mood matches on). A sticker is always decoded by
+# bin/ui/wx/videobackground.py, so only the animated family qualifies - a still image
+# sticker would have nothing to decode it frame by frame.
+STICKER_CORNERS = ('bottom-right', 'bottom-left', 'top-right', 'top-left')
+DEFAULT_STICKER_CORNER = 'bottom-right'
+# Sticker width as a percentage of the projection width, and its inset from the
+# screen edge (also a percentage, so the placement scales with the window).
+DEFAULT_STICKER_SIZE = 22
+STICKER_SIZE_RANGE = (6, 60)
+STICKER_MARGIN_PERCENT = 3.6
+# How a multi-entry sticker pool chooses its entry (mood key 'StickerPickMode').
+STICKER_PICK_MODES = ('random', 'sequential', 'fixed')
+DEFAULT_STICKER_PICK_MODE = 'random'
+STICKER_PICK_MODE_LABELS = {
+    'random': 'Random each song',
+    'sequential': 'In list order',
+    'fixed': 'Always the first',
+}
 
 
 def _normalize_slashes(path_value):
@@ -23,6 +52,10 @@ def _normalize_slashes(path_value):
 
 def _is_supported_background_file(path_value):
     return os.path.isfile(path_value) and os.path.splitext(path_value)[1].lower() in BACKGROUND_EXTENSIONS
+
+
+def is_animated_background_file(path_value):
+    return os.path.splitext(str(path_value or ''))[1].lower() in ANIMATED_BACKGROUND_EXTENSIONS
 
 
 def _clean_relative_path(relative_path):
@@ -367,3 +400,235 @@ def import_background_asset(source_path, asset_type, copy_mode='copy'):
         'copiedFiles': 0,
         'message': 'Selected background path does not exist.',
     }
+
+
+########################################################
+# Per-mood sticker
+########################################################
+
+def normalize_sticker_corner(value):
+    corner = _normalize_slashes(value or '').strip().lower().replace('_', '-').replace(' ', '-')
+    if corner in STICKER_CORNERS:
+        return corner
+    return DEFAULT_STICKER_CORNER
+
+
+def normalize_sticker_size(value):
+    try:
+        size = int(round(float(value)))
+    except (TypeError, ValueError):
+        return DEFAULT_STICKER_SIZE
+    return max(STICKER_SIZE_RANGE[0], min(STICKER_SIZE_RANGE[1], size))
+
+
+def normalize_sticker_percent(value):
+    """Optional exact position as an integer percent 0..100.
+
+    Returns None for every "not set" shape ('', 'auto', missing key, garbage),
+    which means the sticker falls back to its corner on that axis.
+    """
+    if value is None:
+        return None
+    text = str(value).strip().rstrip('%')
+    if text == '' or text.lower() in ('auto', 'none'):
+        return None
+    try:
+        percent = int(round(float(text)))
+    except (TypeError, ValueError):
+        return None
+    return max(0, min(100, percent))
+
+
+def sticker_placement(mood):
+    """Corner, size and optional exact position for a mood's sticker.
+
+    Returned even when the mood has no sticker, so the mood editor can show the
+    placement controls before a sticker has been chosen. 'x'/'y' are the
+    sticker's top-left corner as a percent of the projection width/height, or
+    None on an axis to keep the corner behaviour for that axis.
+    """
+    mood = mood if isinstance(mood, dict) else {}
+    return {
+        'corner': normalize_sticker_corner(mood.get('StickerCorner', DEFAULT_STICKER_CORNER)),
+        'size': normalize_sticker_size(mood.get('StickerSize', DEFAULT_STICKER_SIZE)),
+        'x': normalize_sticker_percent(mood.get('StickerX', '')),
+        'y': normalize_sticker_percent(mood.get('StickerY', '')),
+    }
+
+
+def resolve_mood_sticker(mood):
+    """Resolve a mood's sticker to an absolute file path, or None.
+
+    None covers every "nothing to draw" case: no sticker configured, an
+    unreadable reference, a missing file, or a still image (which cannot be
+    decoded frame by frame). Callers can therefore treat None as "behave as if
+    the feature did not exist".
+
+    A mood may carry a whole *pool* of stickers ('StickerPool' - a list of
+    background references; a legacy single 'Sticker' value is treated as a
+    one-entry pool). Which pool entry is active is runtime state, keyed by
+    mood name and deliberately NOT persisted: the display rotates the pick
+    every time the song changes (see rotate_mood_sticker).
+    """
+    if not isinstance(mood, dict):
+        return None
+
+    raw_reference = _current_pool_pick(mood)
+    if not raw_reference:
+        return None
+
+    resolved = resolve_background_reference(raw_reference)
+    absolute_path = resolved['absolutePath']
+    if not absolute_path or not os.path.isfile(absolute_path):
+        logging.warning("Mood sticker '%s' was not found", raw_reference)
+        return None
+    if not is_animated_background_file(absolute_path):
+        logging.warning("Mood sticker '%s' is not an animated file", absolute_path)
+        return None
+
+    placement = sticker_placement(mood)
+    return {
+        'path': absolute_path,
+        'corner': placement['corner'],
+        'size': placement['size'],
+        'x': placement['x'],
+        'y': placement['y'],
+        'reference': resolved['canonicalReference'] or resolved['reference'],
+        'name': os.path.basename(absolute_path),
+    }
+
+
+########################################################
+# Sticker pool (per-song random rotation)
+########################################################
+
+# Runtime-only picks, keyed by mood name. Nothing here is ever written to the
+# settings file; a stale pick (pool edited, mood deleted) is harmless because
+# every read validates the pick against the mood's current pool.
+_STICKER_POOL_PICKS = {}
+
+
+def mood_sticker_pool(mood):
+    """The mood's sticker references as a list, newest config shape first.
+
+    'StickerPool' (list of references) is the source of truth. Moods that
+    predate the pool keep working: a plain 'Sticker' value is treated as a
+    one-entry pool.
+    """
+    if not isinstance(mood, dict):
+        return []
+
+    pool = mood.get('StickerPool')
+    if isinstance(pool, list):
+        references = [str(entry or '').strip() for entry in pool]
+        # Deduplicate while keeping order; blanks carry no information.
+        seen = set()
+        unique_references = []
+        for reference in references:
+            if reference and reference not in seen:
+                seen.add(reference)
+                unique_references.append(reference)
+        if unique_references:
+            return unique_references
+
+    legacy_reference = str(mood.get('Sticker', '') or '').strip()
+    return [legacy_reference] if legacy_reference else []
+
+
+def normalize_sticker_pick_mode(value):
+    mode = str(value or '').strip().lower()
+    return mode if mode in STICKER_PICK_MODES else DEFAULT_STICKER_PICK_MODE
+
+
+def sticker_pick_mode(mood):
+    """The mood's sticker pool pick mode, with the default filled in."""
+    mood = mood if isinstance(mood, dict) else {}
+    return normalize_sticker_pick_mode(mood.get('StickerPickMode'))
+
+
+def _current_pool_pick(mood):
+    """Which pool entry is active right now (mode-dependent on first sight)."""
+    pool = mood_sticker_pool(mood)
+    if not pool:
+        return ''
+    if len(pool) == 1:
+        return pool[0]
+
+    mode = sticker_pick_mode(mood)
+    if mode == 'fixed':
+        return pool[0]
+
+    mood_name = str(mood.get('Name', '') or '')
+    pick = _STICKER_POOL_PICKS.get(mood_name, '')
+    if pick not in pool:
+        # No runtime state yet (first song, or the pick was edited away).
+        # Sequential starts at the top; random starts anywhere.
+        pick = pool[0] if mode == 'sequential' else _pick_from_pool(pool)
+        _STICKER_POOL_PICKS[mood_name] = pick
+    return pick
+
+
+def _pick_from_pool(pool, avoid=''):
+    """Random pool entry, preferring one that differs from 'avoid'."""
+    candidates = [reference for reference in pool if reference != avoid]
+    if not candidates:
+        candidates = pool
+    return random.choice(candidates)
+
+
+def refresh_mood_sticker_pick(mood):
+    """Revalidate the runtime pick after a pool edit (add/remove/reorder).
+
+    Returns the active pick. When the stored pick is no longer in the pool a
+    new one is chosen immediately, so the display reflects the edit on its
+    next repaint instead of waiting for the next song change. A pick that is
+    still valid stays: reordering updates where it sits in the sequence
+    without changing which sticker is on screen.
+    """
+    pool = mood_sticker_pool(mood)
+    mood_name = str(mood.get('Name', '') or '') if isinstance(mood, dict) else ''
+    if not pool:
+        _STICKER_POOL_PICKS.pop(mood_name, None)
+        return ''
+    if len(pool) == 1 or sticker_pick_mode(mood) == 'fixed':
+        _STICKER_POOL_PICKS[mood_name] = pool[0]
+        return pool[0]
+    pick = _STICKER_POOL_PICKS.get(mood_name, '')
+    if pick not in pool:
+        mode = sticker_pick_mode(mood)
+        pick = pool[0] if mode == 'sequential' else _pick_from_pool(pool)
+        _STICKER_POOL_PICKS[mood_name] = pick
+    return pick
+
+
+def rotate_mood_sticker(mood):
+    """Advance this mood's sticker pool pick (per-song rotation).
+
+    Called by the display when the current song changes. The behaviour follows
+    the mood's 'StickerPickMode': 'random' (default) picks a new random entry
+    that never repeats the previous one, 'sequential' walks the pool in list
+    order, 'fixed' always keeps the first entry. With a pool of one every mode
+    is a no-op. Returns the new pick ('' when the mood has no sticker at all).
+    """
+    pool = mood_sticker_pool(mood)
+    if not pool:
+        if isinstance(mood, dict):
+            _STICKER_POOL_PICKS.pop(str(mood.get('Name', '') or ''), None)
+        return ''
+
+    mood_name = str(mood.get('Name', '') or '') if isinstance(mood, dict) else ''
+    if len(pool) == 1 or sticker_pick_mode(mood) == 'fixed':
+        _STICKER_POOL_PICKS[mood_name] = pool[0]
+        return pool[0]
+
+    previous_pick = _STICKER_POOL_PICKS.get(mood_name, '')
+    mode = sticker_pick_mode(mood)
+    if mode == 'sequential':
+        if previous_pick in pool:
+            new_pick = pool[(pool.index(previous_pick) + 1) % len(pool)]
+        else:
+            new_pick = pool[0]
+    else:
+        new_pick = _pick_from_pool(pool, avoid=previous_pick)
+    _STICKER_POOL_PICKS[mood_name] = new_pick
+    return new_pick

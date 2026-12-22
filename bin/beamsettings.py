@@ -692,6 +692,13 @@ class BeamSettings:
         self._profileSettings.saveProfileSnapshot(profile['Id'], self._profileSnapshot)
         return deepcopy(profile)
 
+    def duplicateProfile(self, profileId, newName):
+        # Duplicating the active profile snapshots the current in-memory
+        # settings (including unsaved changes); any other profile is copied
+        # from its persisted file. The duplicate never becomes active.
+        configData = self._beamConfigData if profileId == self.getActiveProfileId() else None
+        return self._profileSettings.duplicateProfile(profileId, newName, configData)
+
     def renameProfile(self, profileId, newName):
         self._profileSettings.renameProfile(profileId, newName)
 
