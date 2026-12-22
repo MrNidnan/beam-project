@@ -20,7 +20,10 @@ from bin.beamutils import getBeamConfigPath, getBeamHomePath, getUserHomePath, s
 UI_CHOICES = ('wx', 'qt')
 # Qt is the default since v1.0.0 (docs/QT_MIGRATION_PLAN.md, Phase 7);
 # --ui=wx still starts the wx UI until it is removed in the next release.
-DEFAULT_UI = 'qt'
+# wx remains the default UI in this fork: the mood sticker and animated/video
+# background features only exist in the wx interface. Qt is still available
+# with --ui=qt when PySide6 is installed.
+DEFAULT_UI = 'wx'
 UI_TOOLKIT_MODULES = {'wx': 'wx', 'qt': 'PySide6'}
 
 # --smoke-test: start the UI and the core, then close cleanly after this long.
